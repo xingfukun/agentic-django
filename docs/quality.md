@@ -11,6 +11,12 @@ local knowledge.
 - Documentation: `pdm run docs`
 - Test: `pdm run test`
 - Full check: `pdm run check`
+- PostgreSQL runtime and migration tests: install `--group postgres`, set
+  `PGHOST`, `PGPORT`, `PGDATABASE`, `PGUSER`, and `PGPASSWORD` for a disposable
+  testing database, then run `pdm run pytest --ds=tests.postgres_settings
+  tests/test_runtime_lifecycle.py tests/test_runtime_migration.py`. Django
+  uses a separate test database and needs permission to create it. Any local
+  or hosted test PostgreSQL server can be used.
 
 `pdm run check` is the canonical before-commit validation command. It runs lint
 first, then strict Mypy, the offline documentation check, and the full pytest suite.
@@ -92,6 +98,8 @@ static documentation; template rendering remains covered by pytest.
 - [Python package workflow](../.github/workflows/python-package.yml) runs lint, strict type checks,
   and tests on Python 3.12, 3.13, and 3.14.
 - The same workflow runs the offline documentation check in a separate job.
+- The PostgreSQL job exercises approvals, concurrent decisions, cancellation,
+  session exclusivity and migration against a PostgreSQL service.
 - [Python publishing workflow](../.github/workflows/python-publish.yml) builds
   with PDM and publishes through PyPI trusted publishing on release publication.
 - [Draft release workflow](../.github/workflows/create-draft-release.yml) drafts

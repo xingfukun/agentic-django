@@ -19,9 +19,9 @@ The immediate backend drains nested submissions in a loop so large backlogs do
 not cause recursive task execution.
 
 A failure to dispatch later work is logged. It does not change the current run's
-outcome. SDK approval interruptions mark a run failed; the package has no approval
-or resume endpoint. A host that needs paused approvals must store and resume SDK
-state through its own workflow.
+outcome. SDK approval interruptions persist native SDK state. The
+[Runtime Core services](../../../docs/runtime-core.md) let host views resolve
+approvals, cancel a run, and configure execution deadlines.
 
 ## Event streaming
 
@@ -34,7 +34,8 @@ The default event serializer stores semantic events and skips raw token events.
 Pending runs are dispatched up to `AGENTIC_DJANGO_CONCURRENCY_LIMIT`.
 Dispatch uses database locking to avoid race conditions and then enqueues tasks
 after commit to keep transactions short. Only one run per session executes at a
-time. Each run reads the history present when it starts. This does not guarantee
+time. Paused runs keep the session reserved and free the worker's execution
+slot. Each run reads the history present when it starts. This does not guarantee
 submission-order execution across queue workers. Different sessions can execute
 concurrently.
 

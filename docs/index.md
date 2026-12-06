@@ -12,9 +12,11 @@ structure, implementation boundaries, and validation rules.
 | Change run/session/event behavior | [Architecture](architecture.md) and the matching tests |
 | Change validation, CI, or release behavior | [Quality and validation](quality.md) |
 | Prepare or change a release | [Releasing](releasing.md) |
+| Review changes in the fork | [Changelog](../CHANGELOG.md) |
 | Update integration guidance for downstream Django apps | [Skill map](skills.md) and [integration skill](../skills/agentic-django-integration/SKILL.md) |
 | Compare implementation to original design intent | [Historical design record](../AGENTIC_DJANGO_DESIGN.md) |
 | Plan the runtime fork | [Roadmap](../ROADMAP.md), [upstream review](architecture-review.md), and [run lifecycle decision](decisions/0001-run-lifecycle.md) |
+| Integrate approvals, cancellation or execution deadlines | [Runtime Core](runtime-core.md) |
 
 ## Current Sources Of Truth
 

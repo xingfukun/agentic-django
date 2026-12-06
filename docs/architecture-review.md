@@ -10,12 +10,11 @@
 - The stable tag pins Django `6.1` and OpenAI Agents SDK `0.19.4`. The published
   SDK available at the time of review was `0.26.2`. The tag and lockfile are the
   baseline. Use the shipped SDK source when its API differs from the live docs.
-- On Python `3.14.7`, `pdm run check` passed Ruff, strict Mypy (59 files),
-  Perfect Doc (17 documents), and the complete upstream pytest suite (259 passed).
-  The first installation used Rosetta Python and the locked `cryptography`
-  package could not build there. The baseline imported the checkout via
-  `PYTHONPATH` and used the installed locked dependencies exercised by the suite.
-  An exact native ARM installation is tracked separately.
+- On native ARM64 Python `3.12.16`, PDM installed all 72 dependencies and the
+  local distribution using the unchanged upstream lockfile. The full
+  `pdm run check` passed Ruff, strict Mypy (59 files), Perfect Doc (17 documents),
+  and pytest (259 passed). The same checks passed on Rosetta Python `3.14.7`
+  using `PYTHONPATH`, where the locked `cryptography` package could not build.
 - The baseline exercises Django with SQLite, real SDK calls against a local
   model in selected cases, the immediate task backend, and concurrent SQLite
   connections plus subprocess scenarios. Its RQ check loads the backend and

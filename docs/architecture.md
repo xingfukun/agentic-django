@@ -16,6 +16,7 @@ JSON and HTMX polling endpoints.
 | Session backend | `src/agentic_django/sessions.py` | Implements the Agents SDK session protocol with ordered database-backed items. |
 | Registry | `src/agentic_django/registry.py` | Loads the host app's agent factory registry and resolves `agent_key` values. |
 | Serializers | `src/agentic_django/serializers.py` | Normalizes SDK results, session items, and semantic stream events into JSON-safe payloads. |
+| Lifecycle | `src/agentic_django/lifecycle.py` | Commits guarded state changes and their durable events together. |
 | Services | `src/agentic_django/services.py` | Submits runs, dispatches pending work, executes SDK runs, persists outputs/events, sends signals, and recovers stuck runs. |
 | Tasks | `src/agentic_django/tasks.py` | Defines the Django task entry point that calls `execute_run`. |
 | Request limits | `src/agentic_django/rate_limits.py` | Reserves requests with conditional database updates to one counter per owner. |
@@ -37,12 +38,15 @@ JSON and HTMX polling endpoints.
    If events are enabled, `Runner.run_streamed` is used and semantic
    `RunItemStreamEvent`/`AgentUpdatedStreamEvent` payloads are persisted.
    The default event serializer skips raw token events.
-5. Completion serializes the result and saves `final_output`,
+5. A tool interruption saves an SDK checkpoint and moves the original Run to
+   `waiting_approval`. The worker and global execution slot are released. The
+   same session stays reserved while the Run waits or its resume is queued.
+6. Completion serializes the result and saves `final_output`,
    `raw_responses`, `last_response_id`, and completed status, clears the task ID,
    then sends `agent_run_completed` and releases agent references.
-6. Failure stores a sanitized error when `DEBUG=False`, marks the run failed,
+7. Failure stores a sanitized error when `DEBUG=False`, marks the run failed,
    sends `agent_run_failed`, and re-raises for worker observability.
-7. HTMX clients poll the fragment endpoint. Terminal runs return
+8. HTMX clients poll the fragment endpoint. Terminal runs return
    `HttpResponseStopPolling` and emit `HX-Trigger: run-update` so dependent UI
    panels can update from the same polling loop.
 
@@ -146,10 +150,9 @@ logged and does not replace the completed or failed outcome of the current run.
 A cancelled SDK run task marks a streamed run failed, even when the event stream
 ends without an exception.
 
-The package has no tool approval or resume endpoint. A returned SDK result with
-pending approval interruptions marks the run failed. It must not be reported as
-completed. Host applications must resolve approval within their tool integration
-or use a workflow that stores and resumes the SDK state.
+Host applications can call the [Runtime Core services](runtime-core.md) for
+tool approval, resume and cancellation. A resumed worker rebuilds the original
+Agent graph and restores the saved SDK state on the same logical session.
 
 ## Queue reservations
 
@@ -167,7 +170,8 @@ unsent reservations held by that caller.
 
 ## Session execution
 
-Only one run per session can have `running` status. Dispatch and execution check
+Only one run per session can hold the session. Running, cancelling, waiting
+approval, and queued approval resumes hold it. Dispatch and execution check
 this rule under the dispatch lock. A write to the lock row starts the transaction
 before any run reads, which also serializes SQLite workers. A database constraint
 also enforces the session rule.
@@ -183,16 +187,17 @@ Recovery is an explicit maintenance operation. Stop workers and pause submission
 before recovery. Process startup does not reset active runs. Requeue can repeat
 tool actions, so the operator must check that repetition is safe.
 
-By default, recovery handles running rows only. `--include-pending` also handles
+Recovery handles running and cancelling rows. `--include-pending` also handles
 pending rows with a reservation or task ID. Use it after an interrupted queue
-submission. Remove affected old tasks from the queue before this operation;
-requeue clears the stored reservation and submits replacement work.
+submission. Remove affected old tasks from the queue before this operation.
+Requeue preserves a queued resume's checkpoint. An interrupted resumed run or
+cancelling run is marked failed because its SDK work may have had side effects.
 
 ## Cleanup and session reuse
 
 Cleanup selects candidate IDs in batches. Each batch locks its rows, then checks
 age, status, and emptiness again before deletion. Session batches also lock their
-child runs. Session cleanup retains pending and running work even when nonempty
+child runs. Session cleanup retains pending and session-reserving work even when nonempty
 cleanup is enabled.
 
 `submit_agent_run` touches the session in a transaction before it creates the

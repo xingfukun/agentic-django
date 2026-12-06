@@ -6,17 +6,18 @@ from typing import Literal, TypeVar
 
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
-from django.db.models import F, Model, QuerySet
+from django.db.models import Exists, F, Model, OuterRef, Q, QuerySet
 from django.utils import timezone
 
 from agentic_django.conf import get_settings, normalize_cleanup_policy
+from agentic_django.lifecycle import SESSION_HOLDER, TERMINAL_STATUSES
 from agentic_django.models import AgentEvent, AgentRun, AgentSession
 from agentic_django.types import CleanupPolicy
 
 M = TypeVar("M", bound=Model)
 
 DEFAULT_BATCH_SIZE = 500
-DEFAULT_RUN_STATUSES = [AgentRun.Status.COMPLETED, AgentRun.Status.FAILED]
+DEFAULT_RUN_STATUSES: list[str] = list(TERMINAL_STATUSES)
 
 
 class Command(BaseCommand):
@@ -74,7 +75,9 @@ class Command(BaseCommand):
             cutoff = now - timedelta(days=policy["runs_days"])
             statuses = policy.get("runs_statuses", DEFAULT_RUN_STATUSES)
             count = self._delete_queryset(
-                AgentRun.objects.filter(status__in=statuses, updated_at__lt=cutoff),
+                AgentRun.objects.filter(
+                    status__in=statuses, updated_at__lt=cutoff
+                ).exclude(SESSION_HOLDER),
                 batch_size,
                 dry_run,
             )
@@ -82,8 +85,12 @@ class Command(BaseCommand):
 
         if "sessions_days" in policy:
             cutoff = now - timedelta(days=policy["sessions_days"])
-            sessions = AgentSession.objects.filter(updated_at__lt=cutoff).exclude(
-                runs__status__in=[AgentRun.Status.PENDING, AgentRun.Status.RUNNING]
+            sessions = AgentSession.objects.filter(updated_at__lt=cutoff).filter(
+                ~Exists(
+                    AgentRun.objects.filter(session_id=OuterRef("pk")).filter(
+                        SESSION_HOLDER | Q(status=AgentRun.Status.PENDING)
+                    )
+                )
             )
             require_empty = policy.get("sessions_require_empty", True)
             if require_empty:

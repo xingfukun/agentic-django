@@ -23,7 +23,7 @@ python manage.py agentic_django_cleanup --events-days 14 --runs-days 60
 ```
 
 Cleanup locks each batch and checks eligibility again before deletion. Sessions
-with pending or running work are retained, including with nonempty cleanup.
+with pending or session-reserving work are retained, including with nonempty cleanup.
 Retention applies only to local database rows. `sessions_require_empty` checks
 local runs and items; it does not inspect external history. The host app must
 manage retention in an external session backend.
@@ -50,7 +50,8 @@ python manage.py agentic_django_recover_runs --mode=requeue --include-pending
 
 ## RQ setup
 
-Install the extra in the host project with `pdm add "agentic-django[rq]"`. Add
+Install the extra in the host project with
+`pdm add "/path/to/django-agent-runtime-checkout[rq]"`. Add
 `django_rq` and `django_tasks_rq` to `INSTALLED_APPS`, configure `RQ_QUEUES`, and
 set the task backend to `django_tasks_rq.RQBackend`. Start the worker with:
 

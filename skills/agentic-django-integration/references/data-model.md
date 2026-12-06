@@ -17,7 +17,7 @@
 ## AgentRun
 
 - Tracks one submitted run, executed with `Runner.run` or `Runner.run_streamed`.
-- Tracks `status` (`pending`, `running`, `completed`, `failed`), timestamps, and
+- Tracks [runtime status](../../../docs/runtime-core.md#run-states), timestamps, and
   execution metadata such as `task_id`.
 - Stores `final_output`, `raw_responses`, and `last_response_id`.
 - Model validation requires the run owner to match the session owner.

@@ -11,7 +11,15 @@ from django.utils.module_loading import import_string
 from agentic_django.serializers import EventSerializer, ItemSerializer, Serializer
 from agentic_django.types import CleanupPolicy, RunOptions, run_options
 
-VALID_RUN_STATUSES = {"pending", "running", "completed", "failed"}
+VALID_RUN_STATUSES = {
+    "pending",
+    "running",
+    "completed",
+    "failed",
+    "waiting_approval",
+    "cancelling",
+    "cancelled",
+}
 
 
 @dataclass(frozen=True)
@@ -30,6 +38,7 @@ class AgenticDjangoSettings:
     rate_limit: str | None
     max_input_bytes: int | None
     max_input_items: int | None
+    execution_timeout: int | None
 
 
 def _get_setting(name: str, default: object = None) -> object:
@@ -95,6 +104,7 @@ def get_settings() -> AgenticDjangoSettings:
         rate_limit=_optional_string("AGENTIC_DJANGO_RATE_LIMIT"),
         max_input_bytes=_positive_integer("AGENTIC_DJANGO_MAX_INPUT_BYTES"),
         max_input_items=_positive_integer("AGENTIC_DJANGO_MAX_INPUT_ITEMS"),
+        execution_timeout=_positive_integer("AGENTIC_DJANGO_EXECUTION_TIMEOUT"),
     )
 
 

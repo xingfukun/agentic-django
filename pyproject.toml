@@ -1,7 +1,7 @@
 [project]
-name = "agentic-django"
+name = "django-agent-runtime"
 dynamic = ["version"]
-description = "Django integration for building agentic apps with the OpenAI Agents SDK"
+description = "An independently maintained Django runtime for the OpenAI Agents SDK"
 authors = [
     {name = "B.T. Franklin", email = "brandon.franklin@gmail.com"},
 ]
@@ -32,10 +32,7 @@ classifiers = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/btfranklin/agentic-django"
-Issues = "https://github.com/btfranklin/agentic-django/issues"
-Changelog = "https://github.com/btfranklin/agentic-django/releases"
-Repository = "https://github.com/btfranklin/agentic-django.git"
+Upstream = "https://github.com/btfranklin/agentic-django"
 
 [build-system]
 requires = ["pdm-backend"]

@@ -1,0 +1,53 @@
+from __future__ import annotations
+
+from uuid import uuid4
+
+import pytest
+from django.contrib.auth.models import User
+from django.db import connection
+from django.db.migrations.executor import MigrationExecutor
+
+from agentic_django.models import AgentRun
+
+
+@pytest.mark.django_db(transaction=True)
+def test_runtime_migration_preserves_existing_data_and_stops_pauses_on_downgrade(
+    user: User,
+) -> None:
+    """先写入上游结构，再验证迁移及旧 Worker 不会重放已排队审批。"""
+    before = [("agentic_django", "0003_agentrequestlimit")]
+    after = [("agentic_django", "0004_runtime_lifecycle")]
+    try:
+        executor = MigrationExecutor(connection)
+        executor.migrate(before)
+        apps = executor.loader.project_state(before).apps
+        session = apps.get_model("agentic_django", "AgentSession").objects.create(
+            session_key="existing",
+            owner_id=user.id,
+        )
+        old_run = apps.get_model("agentic_django", "AgentRun").objects.create(
+            session_id=session.pk,
+            owner_id=user.id,
+            status="pending",
+            input_payload="old",
+        )
+        MigrationExecutor(connection).migrate(after)
+        current = AgentRun.objects.get(pk=old_run.pk)
+        assert current.status == "pending" and current.run_state == ""
+        assert current.input_payload == "old" and current.approval_batch is None
+
+        AgentRun.objects.filter(pk=current.pk).update(
+            run_state="checkpoint",
+            approval_batch=uuid4(),
+            task_id="test-task",
+        )
+        executor = MigrationExecutor(connection)
+        executor.migrate(before)
+        apps = executor.loader.project_state(before).apps
+        restored = apps.get_model("agentic_django", "AgentRun").objects.get(
+            pk=current.pk
+        )
+        assert restored.status == "failed" and restored.task_id == ""
+        assert restored.input_payload == "old" and restored.finished_at is not None
+    finally:
+        MigrationExecutor(connection).migrate(after)

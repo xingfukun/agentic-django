@@ -4,10 +4,12 @@ from typing import TYPE_CHECKING
 
 from django.contrib import admin
 from django.contrib.auth import get_user_model
+from django.db import transaction
 from django.db.models import ForeignKey, OneToOneField, QuerySet
 from django.http import HttpRequest
 from django.utils import timezone
 
+from .lifecycle import SESSION_HOLDER, Status, transition_run
 from .models import AgentEvent, AgentRun, AgentSession, AgentSessionItem
 from .services import enqueue_agent_run
 
@@ -85,6 +87,7 @@ class AgentRunAdmin(RunAdminBase):
     list_filter = ("status", "agent_key")
     search_fields = ("id", "agent_key")
     readonly_fields = ("created_at", "updated_at", "started_at", "finished_at")
+    exclude = ("run_state", "approval_batch")
     inlines = [AgentEventInline]
     actions = ["requeue_runs", "purge_runs"]
 
@@ -107,30 +110,46 @@ class AgentRunAdmin(RunAdminBase):
         obj: AgentRun | None = None,
     ) -> list[str]:
         if obj is not None:
-            return [field.name for field in self.model._meta.concrete_fields]
+            return [
+                field.name
+                for field in self.model._meta.concrete_fields
+                if field.name not in self.exclude
+            ]
         return list(self.readonly_fields)
 
     @admin.action(permissions=["change"], description="Requeue selected runs")
     def requeue_runs(self, request: HttpRequest, queryset: QuerySet[AgentRun]) -> None:
-        runs = queryset.exclude(status=AgentRun.Status.RUNNING)
-        run_ids = list(runs.values_list("id", flat=True))
-        updated = runs.update(
-            status=AgentRun.Status.PENDING,
-            error="",
-            final_output=None,
-            raw_responses=None,
-            last_response_id="",
-            started_at=None,
-            finished_at=None,
-            task_id="",
-            updated_at=timezone.now(),
-        )
-        for run_id in run_ids:
-            enqueue_agent_run(str(run_id))
-        skipped = queryset.filter(status=AgentRun.Status.RUNNING).count()
+        # 运营人员显式发起重排。保留活跃执行和待审批的 Session 预留。
+        updated = 0
+        with transaction.atomic():
+            for run in queryset.exclude(SESSION_HOLDER).order_by("pk"):
+                previous = Status(run.status)
+                if previous == Status.PENDING:
+                    changed = AgentRun.objects.filter(
+                        pk=run.pk,
+                        status=previous,
+                        approval_batch__isnull=True,
+                    ).update(task_id="", updated_at=timezone.now())
+                else:
+                    changed = transition_run(
+                        run,
+                        previous,
+                        Status.PENDING,
+                        error="",
+                        final_output=None,
+                        raw_responses=None,
+                        last_response_id="",
+                        started_at=None,
+                        finished_at=None,
+                        task_id="",
+                    )
+                if changed:
+                    updated += 1
+                    enqueue_agent_run(str(run.pk))
+        skipped = queryset.filter(SESSION_HOLDER).count()
         self.message_user(
             request,
-            f"Requeued {updated} runs. Skipped {skipped} running runs.",
+            f"Requeued {updated} runs. Skipped {skipped} active runs.",
         )
 
     @admin.action(permissions=["delete"], description="Purge selected runs")

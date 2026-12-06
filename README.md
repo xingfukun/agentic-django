@@ -1,10 +1,11 @@
-# Agentic Django
+# Django Agent Runtime
 
-![Agentic Django banner](https://raw.githubusercontent.com/btfranklin/agentic-django/main/.github/social%20preview/agentic_django_social_preview.jpg "Agentic Django")
-
-Agentic Django is a reusable Django 6 app that wraps the OpenAI Agents SDK with
-Django-friendly primitives (sessions, runs, and background tasks). The example
-project lives in the sibling `agentic-django-example` repo.
+Django Agent Runtime integrates the OpenAI Agents SDK with Django 6 sessions,
+runs and background tasks. It is an independently maintained derivative of
+[Agentic Django](https://github.com/btfranklin/agentic-django) by B.T. Franklin
+and contributors. The distribution is `django-agent-runtime`. The Django
+app label and import path remain `agentic_django`. Maintenance is independent
+of OpenAI. See the [roadmap](ROADMAP.md) for planned integration work.
 
 ## Requirements
 
@@ -19,7 +20,7 @@ middleware configured. Replace `my_project` below with your project package name
 ### 1. Install the package
 
 ```bash
-pdm add agentic-django
+pdm add /path/to/django-agent-runtime-checkout
 ```
 
 For the default OpenAI provider, set `OPENAI_API_KEY` in the environment used by
@@ -271,7 +272,8 @@ already including it via the HTMX setup above, add it to your base template:
 ## Optional configuration
 
 After the quickstart works, configure run limits and a background backend in
-`settings.py` as needed. Install the RQ extra with `pdm add "agentic-django[rq]"`.
+`settings.py` as needed. Install the RQ extra with
+`pdm add "/path/to/django-agent-runtime-checkout[rq]"`.
 The RQ backend also needs Redis and a running RQ worker. Add both `django_rq` and
 `django_tasks_rq` to `INSTALLED_APPS`.
 
@@ -336,16 +338,15 @@ values. Custom serializers implement the protocols in
 `agentic_django.serializers`; deserialized session items must match the SDK schema.
 
 SDK calls use one event loop per process so shared async clients can reuse their
-connections. The package does not provide tool approval or resume endpoints.
-If the SDK returns pending approvals, the run is marked failed. See the SDK's
-[tool approval guide](https://openai.github.io/openai-agents-python/human_in_the_loop/)
-when a host application needs approval and resume support.
+connections. Runs can pause for native SDK tool approval and resume on the same
+run ID. See the [Runtime Core guide](docs/runtime-core.md) for approval,
+cancellation, and execution deadlines.
 
 ## Optional dependencies
 
-- RQ-backed tasks in a host project: `pdm add "agentic-django[rq]"`
+- RQ-backed tasks in a host project: `pdm add "/path/to/django-agent-runtime-checkout[rq]"`
 - RQ validation in this repository: `pdm install -G dev -G rq`
-- Postgres driver in a host project: `pdm add "agentic-django[postgres]"`
+- Postgres driver in a host project: `pdm add "/path/to/django-agent-runtime-checkout[postgres]"`
 
 ## Event streaming (optional)
 
@@ -370,7 +371,7 @@ python manage.py agentic_django_cleanup --events-days 14 --runs-days 60
 
 Cleanup affects local database records only. It does not inspect or remove
 history in an external session backend. `sessions_require_empty` checks local
-runs and items. Sessions with pending or running work are retained, including
+runs and items. Sessions with pending or session-reserving work are retained, including
 when nonempty cleanup is enabled. The host app must manage external history
 retention.
 

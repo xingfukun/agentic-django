@@ -78,6 +78,9 @@ class AgentRun(models.Model):
     class Status(models.TextChoices):
         PENDING = "pending", "Pending"
         RUNNING = "running", "Running"
+        WAITING_APPROVAL = "waiting_approval", "Waiting approval"
+        CANCELLING = "cancelling", "Cancelling"
+        CANCELLED = "cancelled", "Cancelled"
         COMPLETED = "completed", "Completed"
         FAILED = "failed", "Failed"
 
@@ -113,6 +116,8 @@ class AgentRun(models.Model):
         default=dict, blank=True
     )
     task_id = models.CharField(max_length=200, blank=True, default="")
+    run_state = models.TextField(blank=True, default="", editable=False)
+    approval_batch = models.UUIDField(null=True, editable=False)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -120,8 +125,11 @@ class AgentRun(models.Model):
         constraints = [
             models.UniqueConstraint(
                 fields=["session"],
-                condition=models.Q(status="running"),
-                name="agent_run_one_running_session",
+                condition=models.Q(
+                    status__in=("running", "waiting_approval", "cancelling")
+                )
+                | models.Q(status="pending", approval_batch__isnull=False),
+                name="agent_run_one_active_session",
             ),
         ]
         indexes = [

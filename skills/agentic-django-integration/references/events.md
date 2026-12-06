@@ -33,7 +33,8 @@ Returns:
 
 ## Signal hook
 
-Subscribe to the Django signal after each event is stored:
+Subscribe to the Django signal after each event is stored. Lifecycle events
+are persisted independently of SDK event collection and delivered after commit:
 
 ```python
 from agentic_django.signals import agent_run_event

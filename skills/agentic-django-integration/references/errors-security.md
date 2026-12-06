@@ -3,8 +3,9 @@
 ## Error handling
 
 - Agent execution errors mark runs as `failed`.
-- SDK results with pending approval interruptions also mark runs as `failed`.
-  The package does not provide approval or resume endpoints.
+- SDK results with pending approval interruptions put the run in
+  `waiting_approval`. The host uses the owner-scoped
+  [Runtime Core services](../../../docs/runtime-core.md) to decide approvals.
 - When `DEBUG=True`, error payloads include full tracebacks.
 - When `DEBUG=False`, users receive a generic failure message. Exception text
   stays in server logs and is not included in the response. Use the run ID to

@@ -15,6 +15,7 @@ from django_htmx.http import HttpResponseStopPolling, trigger_client_event
 
 from agentic_django.async_bridge import run_async
 from agentic_django.conf import get_settings, parse_rate_limit
+from agentic_django.lifecycle import TERMINAL_STATUSES
 from agentic_django.models import AgentEvent, AgentRun, AgentSession
 from agentic_django.rate_limits import admit_request
 from agentic_django.registry import get_agent_registry
@@ -31,7 +32,7 @@ from agentic_django.types import (
 RUN_UPDATE_TRIGGER = "run-update"
 MAX_QUERY_LIMIT = 2**63 - 1
 MAX_JSON_DEPTH = 100
-TERMINAL_RUN_STATUSES = frozenset({AgentRun.Status.COMPLETED, AgentRun.Status.FAILED})
+TERMINAL_RUN_STATUSES = frozenset(TERMINAL_STATUSES)
 
 
 class AgentRunCreateView(LoginRequiredMixin, View):
