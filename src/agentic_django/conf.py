@@ -43,6 +43,9 @@ class AgenticDjangoSettings:
     worker_lease_seconds: int
     text_buffer_seconds: int
     stream_cache_alias: str | None
+    access_policy: str | None
+    allow_http_run_options: bool
+    store_raw_responses: bool
 
 
 def _get_setting(name: str, default: object = None) -> object:
@@ -70,6 +73,13 @@ def _positive_integer(name: str) -> int | None:
     return value
 
 
+def _boolean(name: str, default: bool) -> bool:
+    value = _get_setting(name, default)
+    if not isinstance(value, bool):
+        raise ImproperlyConfigured(f"{name} must be a boolean")
+    return value
+
+
 def _duration(name: str, default: int) -> int:
     """校验租约时长，避免 datetime 运算溢出。"""
     value = _get_setting(name, default)
@@ -81,9 +91,6 @@ def _duration(name: str, default: int) -> int:
 
 
 def get_settings() -> AgenticDjangoSettings:
-    enabled = _get_setting("AGENTIC_DJANGO_ENABLE_EVENTS", False)
-    if not isinstance(enabled, bool):
-        raise ImproperlyConfigured("AGENTIC_DJANGO_ENABLE_EVENTS must be a boolean")
     try:
         options = run_options(_get_setting("AGENTIC_DJANGO_DEFAULT_RUN_OPTIONS", {}))
     except ValueError as exc:
@@ -105,7 +112,7 @@ def get_settings() -> AgenticDjangoSettings:
         serializer=_string(
             "AGENTIC_DJANGO_SERIALIZER", "agentic_django.serializers.JsonSerializer"
         ),
-        enable_events=enabled,
+        enable_events=_boolean("AGENTIC_DJANGO_ENABLE_EVENTS", False),
         event_serializer=_string(
             "AGENTIC_DJANGO_EVENT_SERIALIZER",
             "agentic_django.serializers.StreamEventSerializer",
@@ -125,6 +132,9 @@ def get_settings() -> AgenticDjangoSettings:
         worker_lease_seconds=_duration("AGENTIC_DJANGO_WORKER_LEASE_SECONDS", 60),
         text_buffer_seconds=_duration("AGENTIC_DJANGO_TEXT_BUFFER_SECONDS", 120),
         stream_cache_alias=_optional_string("AGENTIC_DJANGO_STREAM_CACHE_ALIAS"),
+        access_policy=_optional_string("AGENTIC_DJANGO_ACCESS_POLICY"),
+        allow_http_run_options=_boolean("AGENTIC_DJANGO_ALLOW_HTTP_RUN_OPTIONS", True),
+        store_raw_responses=_boolean("AGENTIC_DJANGO_STORE_RAW_RESPONSES", True),
     )
 
 
@@ -275,4 +285,6 @@ def validate_settings() -> None:
         import_from_path(config.context_factory)
     ):
         raise ImproperlyConfigured("Context factory must be callable")
+    if config.access_policy and not callable(import_from_path(config.access_policy)):
+        raise ImproperlyConfigured("Access policy must be callable")
     parse_rate_limit(config.rate_limit)

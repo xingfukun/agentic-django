@@ -106,6 +106,8 @@ test for the behavior that made the edge necessary.
 - `AGENTIC_DJANGO_SESSION_ITEM_SERIALIZER`, `AGENTIC_DJANGO_SERIALIZER`, and
   `AGENTIC_DJANGO_EVENT_SERIALIZER`: JSON boundary customization.
 - `AGENTIC_DJANGO_CONTEXT_FACTORY`: rebuilds typed context from run metadata.
+- `AGENTIC_DJANGO_ACCESS_POLICY` optionally limits which new Runs the owner can
+  submit. Existing Runs and Sessions are scoped to their owner.
 - Django signals: `agent_session_created`, `agent_run_started`,
   `agent_run_completed`, `agent_run_failed`, and `agent_run_event`.
 - Template overrides: downstream projects may override

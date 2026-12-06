@@ -8,6 +8,7 @@ on:
         branches: ["main"]
     pull_request:
         branches: ["main"]
+    workflow_call:
 
 jobs:
     build:
@@ -30,10 +31,10 @@ jobs:
                   cache-dependency-path: pdm.lock
             - name: Install dependencies
               run: |
-                  pdm install --group dev --group rq
+                  pdm install --frozen-lockfile --group dev --group rq
             - name: Lint with ruff
               run: |
-                  pdm run ruff check src tests examples --statistics
+                  pdm run ruff check src tests examples scripts --statistics
             - name: Check types with Mypy
               run: pdm run typecheck
             - name: Test with pytest
@@ -70,16 +71,17 @@ jobs:
             - run: pdm install --frozen-lockfile --group dev --group postgres --group rq
             - name: Test runtime, streaming, and migrations against PostgreSQL
               env:
-                  PGPORT: ${{ job.services.postgres.ports[5432] }}
+                  PGPORT: ${{ job.services.postgres.ports['5432'] }}
                   PGPASSWORD: runtime_test
-                  AGENTIC_DJANGO_TEST_REDIS_URL: redis://127.0.0.1:${{ job.services.redis.ports[6379] }}/1
+                  AGENTIC_DJANGO_TEST_REDIS_URL: redis://127.0.0.1:${{ job.services.redis.ports['6379'] }}/1
               run: >-
                   pdm run pytest --ds=tests.postgres_settings
                   tests/test_runtime_lifecycle.py tests/test_runtime_migration.py
-                  tests/test_native_stream.py
+                  tests/test_native_stream.py tests/test_access_policy.py
+                  tests/test_frontend_integration.py
             - name: Test real RQ worker recovery against Redis
               env:
-                  AGENTIC_DJANGO_TEST_REDIS_URL: redis://127.0.0.1:${{ job.services.redis.ports[6379] }}/0
+                  AGENTIC_DJANGO_TEST_REDIS_URL: redis://127.0.0.1:${{ job.services.redis.ports['6379'] }}/0
               run: pdm run pytest tests/test_rq_backend.py
 
     frontend:
@@ -104,16 +106,32 @@ jobs:
                   cache-dependency-path: examples/chat/frontend/package-lock.json
             - uses: pdm-project/setup-pdm@v4
             - run: pdm install --frozen-lockfile --group dev --group rq
-            - name: Check example types
-              run: pdm run mypy --explicit-package-bases examples/chat
+            - name: Check example and release script types
+              run: pdm run mypy --explicit-package-bases examples/chat scripts
             - run: npm ci
               working-directory: examples/chat/frontend
             - run: npx playwright install --with-deps chromium
               working-directory: examples/chat/frontend
             - name: Exercise real client protocols over Django ASGI and RQ
               env:
-                  AGENT_RUNTIME_EXAMPLE_REDIS_URL: redis://127.0.0.1:${{ job.services.redis.ports[6379] }}/0
+                  AGENT_RUNTIME_EXAMPLE_REDIS_URL: redis://127.0.0.1:${{ job.services.redis.ports['6379'] }}/0
               run: pdm run bash examples/chat/verify.sh
+
+    sdk-current:
+        runs-on: ubuntu-latest
+        steps:
+            - uses: actions/checkout@v7
+            - uses: actions/setup-python@v6
+              with:
+                  python-version: "3.14"
+            - uses: pdm-project/setup-pdm@v4
+            - run: pdm install --frozen-lockfile --group dev
+            - run: pdm run python -m ensurepip
+            - run: pdm run python -m pip install --upgrade openai-agents
+            - name: Test the current SDK's execution and persisted state
+              run: >-
+                  pdm run pytest tests/test_runtime_lifecycle.py tests/test_runtime_migration.py
+                  tests/test_frontend_integration.py tests/test_native_stream.py tests/test_services.py
 
     docs:
         runs-on: ubuntu-latest

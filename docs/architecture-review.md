@@ -55,3 +55,16 @@ later schema. [SDK approval guide](https://openai.github.io/openai-agents-python
 
 See [ADR 0001](decisions/0001-run-lifecycle.md) for the first implementation
 boundary and its tradeoffs.
+
+## Implementation follow-up
+
+- Browser verification reproduced a repeated approval with configured typed
+  context. Public `RunState.from_string` restores approvals and usage into its
+  context wrapper. Passing the original context again to `Runner.run` or
+  `Runner.run_streamed` overrides that wrapper. The worker now resumes with the
+  restored wrapper. The lifecycle tests exercise both runner paths.
+  [Frontend protocol ADR](decisions/0004-frontend-runtime-protocols.md)
+- Token totals come from the SDK and persist with the checkpoint or result.
+  Runtime authorization adds a host admission hook at submission. Host settings
+  can also restrict HTTP run options and the storage of raw responses.
+  [Usage and admission ADR](decisions/0005-runtime-observability-and-admission.md)

@@ -21,3 +21,16 @@ behavior with existing data. Track evidence and remaining gaps in the
 
 Publication has its own gate. PyPI name lookup does not reserve a project or
 prove that the maintainer has publishing rights.
+
+## Local delivery
+
+The `runtime-core` branch retains the upstream stable history and `upstream`
+remote. The architecture review records the upstream baseline. Runtime Core,
+scheduling, native streaming, and frontend integration have separate commits.
+The [production guide](docs/production-deployment.md) describes the maintenance
+interfaces, and the [release guide](docs/releasing.md) describes preview checks.
+
+Local regression coverage includes SQLite, PostgreSQL, worker processes over
+Redis/RQ, Chromium clients, and the minimum and current OpenAI Agents SDK.
+GitHub repository creation, hosted CI and PyPI identity setup are deferred
+under the local-only scope.

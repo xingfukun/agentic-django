@@ -7,7 +7,7 @@ import uuid
 from collections import deque
 from collections.abc import AsyncIterator, Callable, Coroutine, Iterator, Mapping
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import timedelta
 from threading import local
 from typing import TYPE_CHECKING, Protocol, TypeVar
@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING, Protocol, TypeVar
 if TYPE_CHECKING:
     from django.contrib.auth.base_user import AbstractBaseUser
 
-from agents import Agent, RunContextWrapper, RunState, Runner
+from agents import Agent, RunConfig, RunContextWrapper, RunState, Runner, Usage
 from agents.items import TResponseInputItem, ToolApprovalItem
 from agents.memory.session import Session
 from agents.result import RunResult, RunResultStreaming
@@ -26,6 +26,7 @@ from agents.stream_events import (
 )
 from asgiref.sync import sync_to_async
 from django.conf import settings as django_settings
+from django.core.exceptions import ImproperlyConfigured, PermissionDenied
 from django.db import connection, transaction
 from django.db.models import Exists, F, OuterRef, Q
 from django.utils import timezone
@@ -172,6 +173,7 @@ def submit_agent_run(
     metadata: JsonObject | None = None,
 ) -> AgentRun:
     """Create a run from validated input and enqueue it after commit."""
+    _authorize_submission(owner=owner, session_key=session_key, agent_key=agent_key)
     validated_input = run_input(input_payload)
     validated_metadata = json_value(metadata if metadata is not None else {})
     assert isinstance(validated_metadata, dict)
@@ -200,6 +202,22 @@ def submit_agent_run(
         record_status(run, None)
         enqueue_agent_run(str(run.id))
     return run
+
+
+def _authorize_submission(
+    *, owner: AbstractBaseUser, session_key: str, agent_key: str
+) -> None:
+    path = get_settings().access_policy
+    if not path:
+        return
+    policy = import_string(path)
+    if not callable(policy):
+        raise ImproperlyConfigured("Access policy must be callable")
+    allowed: object = policy(owner=owner, session_key=session_key, agent_key=agent_key)
+    if not isinstance(allowed, bool):
+        raise ImproperlyConfigured("Access policy must return a boolean")
+    if not allowed:
+        raise PermissionDenied("Access to this agent is denied")
 
 
 def enqueue_agent_run(run_id: str) -> None:
@@ -376,6 +394,7 @@ def execute_run(run_id: str, *, queue_token: str | None = None) -> None:
                 Status.WAITING_APPROVAL,
                 run_state=result.to_state().to_string(),
                 approval_batch=batch.id,
+                usage=_usage_totals(result.context_wrapper.usage),
                 event_data={"approval_batch": batch.public_data()},
                 task_id="",
                 lease_token=None,
@@ -385,8 +404,13 @@ def execute_run(run_id: str, *, queue_token: str | None = None) -> None:
         else:
             fields: TransitionFields = {
                 "final_output": json_value(serializer.serialize(result.final_output)),
-                "raw_responses": json_value(serializer.serialize(result.raw_responses)),
+                "raw_responses": (
+                    json_value(serializer.serialize(result.raw_responses))
+                    if get_settings().store_raw_responses
+                    else None
+                ),
                 "last_response_id": result.last_response_id or "",
+                "usage": _usage_totals(result.context_wrapper.usage),
             }
             if _finish_execution(run, Status.COMPLETED, fields):
                 agent_run_completed.send_robust(sender=AgentRun, run=run, result=result)
@@ -669,7 +693,19 @@ def _dispatch_lock() -> Iterator[None]:
 def _build_run_options(run: AgentRun) -> RunOptions:
     options = get_settings().default_run_options.copy()
     options.update(run_options(run.metadata.get("run_options", {})))
+    config = options.get("run_config") or RunConfig()
+    if config.group_id is None:
+        options["run_config"] = replace(config, group_id=str(run.pk))
     return options
+
+
+def _usage_totals(usage: Usage) -> JsonObject:
+    return {
+        "requests": usage.requests,
+        "input_tokens": usage.input_tokens,
+        "output_tokens": usage.output_tokens,
+        "total_tokens": usage.total_tokens,
+    }
 
 
 def _build_context(run: AgentRun) -> object:

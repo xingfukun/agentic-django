@@ -108,6 +108,9 @@ class AgentRun(models.Model):
     raw_responses: models.JSONField[JsonValue, JsonValue] = models.JSONField(
         null=True, blank=True
     )
+    usage: models.JSONField[JsonObject | None, JsonObject | None] = models.JSONField(
+        null=True, blank=True, editable=False
+    )
     last_response_id = models.CharField(max_length=200, blank=True, default="")
     error = models.TextField(blank=True, default="")
     started_at = models.DateTimeField(null=True, blank=True)

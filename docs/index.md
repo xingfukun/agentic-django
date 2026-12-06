@@ -20,6 +20,9 @@ structure, implementation boundaries, and validation rules.
 | Operate queue recovery and worker leases | [Reliable scheduling](reliable-scheduling.md) and [lease ADR](decisions/0002-run-delivery-and-leases.md) |
 | Consume ordered run events using SSE | [Native event stream](native-stream.md) and [events ADR](decisions/0003-ordered-run-events.md) |
 | Integrate AI SDK, assistant-ui, or HTMX | [Frontend integrations](frontend-integrations.md) and [frontend protocol ADR](decisions/0004-frontend-runtime-protocols.md) |
+| Call the runtime from a Django app | [API reference](api-reference.md) and [Configuration reference](configuration-reference.md) |
+| Upgrade or deploy the runtime | [Migration guide](migration-guide.md) and [Production deployment](production-deployment.md) |
+| Configure usage, tracing and admission | [Runtime Core](runtime-core.md#usage-and-tracing) and [runtime observability ADR](decisions/0005-runtime-observability-and-admission.md) |
 
 ## Current Sources Of Truth
 

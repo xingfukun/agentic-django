@@ -1,0 +1,44 @@
+name: Verify Release
+
+on:
+    workflow_call:
+
+permissions:
+    contents: read
+
+jobs:
+    validation:
+        uses: ./.github/workflows/python-package.yml
+
+    distributions:
+        needs: validation
+        runs-on: ubuntu-latest
+        timeout-minutes: 30
+        steps:
+            - uses: actions/checkout@v7
+              with:
+                  fetch-depth: 0
+            - uses: actions/setup-python@v6
+              with:
+                  python-version: "3.12"
+            - uses: pdm-project/setup-pdm@v4
+            - name: Build and validate wheel and sdist
+              run: |
+                  pdm build
+                  python -m pip install twine
+                  python -m twine check --strict dist/*
+                  python - <<'PY'
+                  from pathlib import Path
+                  from packaging.utils import parse_wheel_filename
+
+                  wheel, = Path("dist").glob("*.whl")
+                  _, version, _, _ = parse_wheel_filename(wheel.name)
+                  if not version.pre or version.is_devrelease:
+                      raise SystemExit("Release automation requires an alpha, beta, or RC tag")
+                  PY
+                  python scripts/verify_distributions.py dist
+            - uses: actions/upload-artifact@v6
+              with:
+                  name: django-agent-runtime-distributions
+                  path: dist/
+                  if-no-files-found: error

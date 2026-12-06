@@ -111,13 +111,15 @@ static documentation; template rendering remains covered by pytest.
 - The stream suite exercises both database-buffered text and Redis-backed text
   using the same temporary Redis service.
 - The frontend job builds the example and runs Playwright against Chromium.
-- [Python publishing workflow](../.github/workflows/python-publish.yml) builds
-  with PDM and publishes through PyPI trusted publishing on release publication.
-- [Draft release workflow](../.github/workflows/create-draft-release.yml) drafts
-  notes when version tags are pushed.
-- [Releasing](releasing.md) is the source of truth for release ordering. Push the
-  version tag first so `release-notes-scribe` can populate the draft GitHub
-  Release before publishing.
+- The SDK matrix runs the suite on the locked minimum SDK and a focused runtime
+  suite against the latest PyPI SDK. Compatibility between checkpoint formats
+  is a separate deployment concern described in the [migration guide](migration-guide.md).
+- [Verify Release](../.github/workflows/verify-release.yml) runs the CI workflow,
+  validates both package archives and installs each in a fresh environment.
+- The [draft release workflow](../.github/workflows/create-draft-release.yml)
+  prepares a GitHub preview after verification. The
+  [publish workflow](../.github/workflows/python-publish.yml) uploads verified
+  preview artifacts using PyPI Trusted Publishing. See [Releasing](releasing.md).
 
 ## Documentation Drift Rules
 

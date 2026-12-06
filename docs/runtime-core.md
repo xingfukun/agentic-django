@@ -72,6 +72,20 @@ notifications with `run_id`, `previous_status` and `status`. Existing
 run in the process that writes the change. Existing event polling depends on
 `AGENTIC_DJANGO_ENABLE_EVENTS`.
 
+## Usage and tracing
+
+The runtime stores the SDK's cumulative request and token totals when it
+persists an approval checkpoint or completes the Run. On resume the SDK
+continues counting from its checkpoint. Old rows have `usage=None`.
+On a cancellation, failure or lease expiry, the most recent persisted totals
+may omit the interrupted slice. Use provider billing records for reconciliation.
+See [SDK usage tracking](https://openai.github.io/openai-agents-python/usage/).
+
+The runtime uses the Run UUID as the default SDK trace group. Host settings
+can supply a group through `RunConfig.group_id`. Use the same Run UUID to find
+the committed lifecycle logs. Configure tracing and sensitive data capture in
+the [production guide](production-deployment.md#secrets-logs-and-tracing).
+
 ## Upgrading an existing app
 
 Stop runtime workers and pause submissions while upgrading all components.

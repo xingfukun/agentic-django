@@ -49,6 +49,7 @@ class TransitionFields(TypedDict, total=False):
     finished_at: datetime | None
     last_response_id: str
     raw_responses: JsonValue
+    usage: JsonObject | None
     run_state: str
     started_at: datetime | None
     task_id: str

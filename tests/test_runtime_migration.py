@@ -36,6 +36,7 @@ def test_runtime_migration_preserves_existing_data_and_stops_pauses_on_downgrade
         current = AgentRun.objects.get(pk=old_run.pk)
         assert current.status == "pending" and current.run_state == ""
         assert current.input_payload == "old" and current.approval_batch is None
+        assert current.usage is None
 
         AgentRun.objects.filter(pk=current.pk).update(
             run_state="checkpoint",

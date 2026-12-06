@@ -3,12 +3,13 @@ from __future__ import annotations
 import asyncio
 from collections.abc import AsyncIterator, Callable
 from concurrent.futures import CancelledError
+from dataclasses import replace
 from types import SimpleNamespace
 from typing import Never, Unpack
 from uuid import UUID
 
 import pytest
-from agents import Agent, Model, RunConfig, Runner
+from agents import Agent, Model, RunConfig, RunContextWrapper, Runner
 from agents.items import ModelResponse, TResponseInputItem, TResponseStreamEvent
 from agents.memory import Session
 from agents.result import RunResultStreaming
@@ -37,6 +38,7 @@ class DummyResult:
         self.final_output: JsonValue = {"ok": True}
         self.raw_responses = [{"id": "resp"}]
         self.last_response_id = "resp"
+        self.context_wrapper: RunContextWrapper[None] = RunContextWrapper(context=None)
         self.released = False
         self.interruptions: list[object] = []
 
@@ -296,11 +298,18 @@ def test_build_run_options_merges_settings(user: User) -> None:
         }
     ):
         options = _build_run_options(run)
-    assert options == {"run_config": default_run_config, "max_turns": 2}
+    assert options == {
+        "run_config": replace(default_run_config, group_id=str(run.pk)),
+        "max_turns": 2,
+    }
+    assert default_run_config.group_id is None
 
 
 @pytest.mark.django_db()
-def test_execute_run_success(monkeypatch: pytest.MonkeyPatch, user: User) -> None:
+@pytest.mark.parametrize("store_responses", [True, False])
+def test_execute_run_success(
+    monkeypatch: pytest.MonkeyPatch, user: User, store_responses: bool
+) -> None:
     session = AgentSession.objects.create(session_key="thread", owner=user)
     run = AgentRun.objects.create(
         session=session,
@@ -320,12 +329,13 @@ def test_execute_run_success(monkeypatch: pytest.MonkeyPatch, user: User) -> Non
     )
     monkeypatch.setattr("agentic_django.services.Runner.run", fake_run)
 
-    execute_run(str(run.id))
+    with override_settings(AGENTIC_DJANGO_STORE_RAW_RESPONSES=store_responses):
+        execute_run(str(run.id))
 
     run.refresh_from_db()
     assert run.status == AgentRun.Status.COMPLETED
     assert run.final_output == {"ok": True}
-    assert run.raw_responses == [{"id": "resp"}]
+    assert run.raw_responses == ([{"id": "resp"}] if store_responses else None)
     assert run.last_response_id == "resp"
     assert run.error == ""
     assert run.task_id == ""

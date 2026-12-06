@@ -11,22 +11,21 @@ permissions:
     contents: read
 
 jobs:
+    verify:
+        if: github.repository == 'xingfukun/django-agent-runtime' && github.event.release.prerelease
+        uses: ./.github/workflows/verify-release.yml
+
     publish:
+        needs: verify
         runs-on: ubuntu-latest
         environment: release
         permissions:
-            # IMPORTANT: this permission is mandatory for trusted publishing
             id-token: write
 
         steps:
-            - uses: actions/checkout@v7
+            - uses: actions/download-artifact@v7
               with:
-                  fetch-depth: 0
-            - uses: actions/setup-python@v6
-              with:
-                  python-version: "3.12"
-            - uses: pdm-project/setup-pdm@v4
-            - name: Build package
-              run: pdm build
+                  name: django-agent-runtime-distributions
+                  path: dist/
             - name: Publish package with Trusted Publishing
               uses: pypa/gh-action-pypi-publish@release/v1

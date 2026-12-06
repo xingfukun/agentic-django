@@ -113,6 +113,12 @@ SSE, AI SDK UI Message Stream, assistant-ui and HTMX using the same Django
 Run and Session. The [chat example](examples/chat/README.md) runs locally
 with an offline model or an OpenAI provider.
 
+See the [API reference](docs/api-reference.md),
+[configuration reference](docs/configuration-reference.md),
+[migration guide](docs/migration-guide.md) and
+[production deployment guide](docs/production-deployment.md) for integration
+and operations details.
+
 ## Repository docs
 
 Maintainers and coding agents should start with `docs/index.md`. The current

@@ -10,7 +10,7 @@ server_pid=
 cleanup() {
     if [[ -n "$server_pid" ]]; then kill "$server_pid" 2>/dev/null || true; fi
     if [[ -n "$worker_pid" ]]; then kill "$worker_pid" 2>/dev/null || true; fi
-    wait || true
+    wait 2>/dev/null || true
     rm -rf -- "$test_dir"
 }
 trap cleanup EXIT

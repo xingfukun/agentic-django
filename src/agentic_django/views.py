@@ -7,6 +7,7 @@ from uuid import UUID
 
 from django.contrib.auth.base_user import AbstractBaseUser
 from django.contrib.auth.mixins import LoginRequiredMixin
+from django.core.exceptions import PermissionDenied
 from django.http import Http404, HttpRequest, HttpResponse, JsonResponse
 from django.http.response import HttpResponseBase
 from django.shortcuts import get_object_or_404, render
@@ -89,6 +90,10 @@ class AgentRunCreateView(LoginRequiredMixin, View):
         if config_payload is not None:
             if not isinstance(config_payload, dict):
                 return JsonResponse({"error": "config must be an object"}, status=400)
+            if config_payload and not settings_config.allow_http_run_options:
+                return JsonResponse(
+                    {"error": "Client run options are disabled"}, status=400
+                )
             metadata["run_options"] = config_payload
         context_payload = payload.get("context")
         if context_payload is not None:
@@ -100,13 +105,16 @@ class AgentRunCreateView(LoginRequiredMixin, View):
         except ValueError as exc:
             return JsonResponse({"error": str(exc)}, status=400)
 
-        run = submit_agent_run(
-            owner=_authenticated_owner(request),
-            session_key=session_key,
-            agent_key=agent_key,
-            input_payload=validated_input,
-            metadata=metadata,
-        )
+        try:
+            run = submit_agent_run(
+                owner=_authenticated_owner(request),
+                session_key=session_key,
+                agent_key=agent_key,
+                input_payload=validated_input,
+                metadata=metadata,
+            )
+        except PermissionDenied:
+            return JsonResponse({"error": "Access to this agent is denied"}, status=403)
 
         return self.run_response(request, run)
 
@@ -128,7 +136,7 @@ class AgentRunUIStreamCreateView(AgentRunCreateView):
 class AgentRunDetailView(LoginRequiredMixin, View):
     def get(self, request: HttpRequest, run_id: UUID) -> JsonResponse:
         run = get_object_or_404(AgentRun, id=run_id, owner=request.user)
-        payload = {
+        payload: JsonObject = {
             "run_id": str(run.id),
             "status": run.status,
             "final_output": run.final_output,
@@ -136,6 +144,8 @@ class AgentRunDetailView(LoginRequiredMixin, View):
             "started_at": _format_time(run.started_at),
             "finished_at": _format_time(run.finished_at),
         }
+        if run.usage is not None:
+            payload["usage"] = run.usage
         return JsonResponse(payload)
 
 

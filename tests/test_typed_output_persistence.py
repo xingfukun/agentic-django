@@ -5,7 +5,7 @@ from decimal import Decimal
 from uuid import UUID
 
 import pytest
-from agents import Agent
+from agents import Agent, RunContextWrapper
 from django.contrib.auth.models import User
 from pydantic import BaseModel
 
@@ -43,6 +43,7 @@ def test_execute_run_persists_typed_output(
     class Result:
         final_output: object = output
         raw_responses = [{"output": output}]
+        context_wrapper: RunContextWrapper[None] = RunContextWrapper(context=None)
         last_response_id = "response-id"
         interruptions: list[object] = []
 

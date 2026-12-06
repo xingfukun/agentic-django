@@ -19,6 +19,9 @@
   explicit replay gaps after expiry or eviction.
 - Add AI SDK v7 UI Message Stream projection, owner-scoped HTTP approval and
   cancellation, session run history, and assistant-ui and HTMX browser examples.
+- Record SDK usage on approval checkpoints and completed Runs. Correlate SDK
+  tracing with the Run ID by default, and add host controls for admission,
+  HTTP run options and raw response storage.
 
 Earlier releases are documented in the
 [upstream release history](https://github.com/btfranklin/agentic-django/releases).

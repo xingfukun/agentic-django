@@ -3,21 +3,27 @@ name: Create Draft Release
 on:
     push:
         tags:
-            - "v*.*.*"
+            - "v*.*.*a*"
+            - "v*.*.*b*"
+            - "v*.*.*rc*"
 
 permissions:
-    contents: write
+    contents: read
 
 jobs:
+    verify:
+        if: github.repository == 'xingfukun/django-agent-runtime'
+        uses: ./.github/workflows/verify-release.yml
+
     draft-release:
+        needs: verify
         runs-on: ubuntu-latest
+        permissions:
+            contents: write
         steps:
             - uses: actions/checkout@v7
-              with:
-                  fetch-depth: 0
-            - name: Generate release notes
-              uses: btfranklin/release-notes-scribe@v0
-              with:
-                  openai_api_key: ${{ secrets.OPENAI_API_KEY }}
-                  github_token: ${{ secrets.GITHUB_TOKEN }}
-                  include_github_generated_notes: "true"
+            - name: Draft the prerelease with GitHub release notes
+              env:
+                  GH_TOKEN: ${{ github.token }}
+                  RELEASE_TAG: ${{ github.ref_name }}
+              run: gh release create "$RELEASE_TAG" --verify-tag --draft --prerelease --generate-notes

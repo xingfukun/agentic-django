@@ -143,6 +143,7 @@ class AgentRunAdmin(RunAdminBase):
                         error="",
                         final_output=None,
                         raw_responses=None,
+                        usage=None,
                         last_response_id="",
                         started_at=None,
                         finished_at=None,

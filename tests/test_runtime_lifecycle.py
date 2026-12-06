@@ -21,6 +21,11 @@ from openai.types.responses import (
     ResponseFunctionToolCall,
     ResponseOutputMessage,
     ResponseOutputText,
+    ResponseUsage,
+)
+from openai.types.responses.response_usage import (
+    InputTokensDetails,
+    OutputTokensDetails,
 )
 
 from agentic_django.models import AgentRun, AgentRunLock, AgentSession
@@ -49,7 +54,8 @@ class ScriptedModel(Model):
 
     async def get_response(self, *args: object, **kwargs: object) -> ModelResponse:
         self.turn += 1
-        return ModelResponse(self.outputs.popleft(), Usage(), f"response_{self.turn}")
+        usage = Usage(requests=1, input_tokens=2, output_tokens=1, total_tokens=3)
+        return ModelResponse(self.outputs.popleft(), usage, f"response_{self.turn}")
 
     async def stream_response(
         self,
@@ -70,7 +76,15 @@ class ScriptedModel(Model):
                 parallel_tool_calls=True,
                 tool_choice="auto",
                 tools=[],
-                usage=None,
+                usage=ResponseUsage(
+                    input_tokens=result.usage.input_tokens,
+                    input_tokens_details=InputTokensDetails.model_validate(
+                        {"cached_tokens": 0, "cache_write_tokens": 0}
+                    ),
+                    output_tokens=result.usage.output_tokens,
+                    output_tokens_details=OutputTokensDetails(reasoning_tokens=0),
+                    total_tokens=result.usage.total_tokens,
+                ),
             ),
         )
 
@@ -161,6 +175,12 @@ def test_approval_after_handoff_resumes_same_run_over_multiple_batches(
         run.refresh_from_db()
         assert run.status == AgentRun.Status.WAITING_APPROVAL
         assert run.task_id == "" and run.finished_at is None and run.run_state
+        assert run.usage == {
+            "requests": 2,
+            "input_tokens": 4,
+            "output_tokens": 2,
+            "total_tokens": 6,
+        }
         assert executed == []
 
         waiting = submit_agent_run(
@@ -223,6 +243,12 @@ def test_approval_after_handoff_resumes_same_run_over_multiple_batches(
         run.refresh_from_db()
         assert run.status == AgentRun.Status.COMPLETED and run.final_output == "done"
         assert run.run_state == "" and run.approval_batch is None
+        assert run.usage == {
+            "requests": 4,
+            "input_tokens": 8,
+            "output_tokens": 4,
+            "total_tokens": 12,
+        }
         assert executed == [1, 3]
         assert root_model.turn == 1 and specialist_model.turn == 3
         history = list(run.session.items.values_list("payload", flat=True))
