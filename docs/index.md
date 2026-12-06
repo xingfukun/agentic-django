@@ -14,6 +14,7 @@ structure, implementation boundaries, and validation rules.
 | Prepare or change a release | [Releasing](releasing.md) |
 | Update integration guidance for downstream Django apps | [Skill map](skills.md) and [integration skill](../skills/agentic-django-integration/SKILL.md) |
 | Compare implementation to original design intent | [Historical design record](../AGENTIC_DJANGO_DESIGN.md) |
+| Plan the runtime fork | [Roadmap](../ROADMAP.md), [upstream review](architecture-review.md), and [run lifecycle decision](decisions/0001-run-lifecycle.md) |
 
 ## Current Sources Of Truth
 
