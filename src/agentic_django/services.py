@@ -8,6 +8,7 @@ from collections import deque
 from collections.abc import AsyncIterator, Callable, Coroutine, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass
+from datetime import timedelta
 from threading import local
 from typing import TYPE_CHECKING, Protocol, TypeVar
 
@@ -63,6 +64,10 @@ type RunnerInput = str | list[TResponseInputItem] | RunState[object, Agent[objec
 
 class _RunCancelled(Exception):
     """Worker 已观察到数据库中的取消请求。"""
+
+
+class _RunLeaseLost(RuntimeError):
+    """Worker 已失去继续使用 Run 的资格。"""
 
 
 class RunStateConflict(ValueError):
@@ -152,10 +157,20 @@ def submit_agent_run(
 
 def enqueue_agent_run(run_id: str) -> None:
     def _enqueue() -> None:
-        token = f"queued:{uuid.uuid4()}"
+        token = str(uuid.uuid4())
+        now = timezone.now()
         reserved = AgentRun.objects.filter(
-            id=run_id, status=AgentRun.Status.PENDING, task_id=""
-        ).update(task_id=token, updated_at=timezone.now())
+            id=run_id,
+            status=Status.PENDING,
+            task_id="",
+            queue_token="",
+        ).update(
+            task_id=f"queued:{token}",
+            queue_token=token,
+            queue_expires_at=now
+            + timedelta(seconds=get_settings().queue_reservation_seconds),
+            updated_at=now,
+        )
         if reserved:
             _enqueue_reserved_runs([(run_id, token)])
 
@@ -175,18 +190,29 @@ def _enqueue_reserved_runs(reservations: list[tuple[str, str]]) -> None:
         while pending:
             run_id, token = pending.popleft()
             try:
-                task_result = run_agent_task.enqueue(run_id)
+                task_result = run_agent_task.enqueue(run_id, token)
             except Exception:
                 # Release only reservations that this callback still owns.
                 pending.appendleft((run_id, token))
                 for pending_id, pending_token in pending:
                     AgentRun.objects.filter(
                         id=pending_id,
-                        task_id=pending_token,
-                    ).update(task_id="", updated_at=timezone.now())
+                        status=Status.PENDING,
+                        queue_token=pending_token,
+                    ).update(
+                        task_id="",
+                        queue_token="",
+                        queue_expires_at=None,
+                        updated_at=timezone.now(),
+                    )
                 raise
-            AgentRun.objects.filter(id=run_id, task_id=token).update(
-                task_id=task_result.id, updated_at=timezone.now()
+            # 立即执行后可能已经清除派发预留；只写仍属于本次任务的回执。
+            AgentRun.objects.filter(id=run_id).filter(
+                Q(queue_token=token, status=Status.PENDING)
+                | Q(lease_token=uuid.UUID(token), status__in=EXECUTING_STATUSES)
+            ).update(
+                task_id=task_result.id,
+                updated_at=timezone.now(),
             )
     finally:
         _submission_state.pending = None
@@ -204,6 +230,7 @@ def dispatch_pending_runs() -> int:
             AgentRun.objects.filter(
                 status=AgentRun.Status.PENDING,
                 task_id="",
+                queue_token="",
             )
             .filter(
                 ~Exists(
@@ -219,15 +246,25 @@ def dispatch_pending_runs() -> int:
         else:
             pending_runs = pending_runs.select_for_update()
         active_sessions: set[uuid.UUID] = set()
+        queue_timeout = timedelta(seconds=get_settings().queue_reservation_seconds)
         while len(enqueued) < available:
             # Fetch one eligible row per slot without loading the full backlog.
             run = pending_runs.exclude(session_id__in=active_sessions).first()
             if run is None:
                 break
             active_sessions.add(run.session_id)
-            token = f"queued:{uuid.uuid4()}"
-            run.task_id = token
-            run.save(update_fields=["task_id", "updated_at"])
+            token = str(uuid.uuid4())
+            run.task_id = f"queued:{token}"
+            run.queue_token = token
+            run.queue_expires_at = timezone.now() + queue_timeout
+            run.save(
+                update_fields=[
+                    "task_id",
+                    "queue_token",
+                    "queue_expires_at",
+                    "updated_at",
+                ]
+            )
             enqueued.append((str(run.id), token))
 
         if not enqueued:
@@ -237,14 +274,19 @@ def dispatch_pending_runs() -> int:
         return len(enqueued)
 
 
-def execute_run(run_id: str) -> None:
-    run = AgentRun.objects.select_related("session", "owner").get(id=run_id)
-    if run.status != AgentRun.Status.PENDING:
+def execute_run(run_id: str, *, queue_token: str | None = None) -> None:
+    """领取指定派发。直接执行仍支持只传 Run ID 的宿主调用。"""
+    try:
+        run = AgentRun.objects.select_related("session", "owner").get(id=run_id)
+    except AgentRun.DoesNotExist:
+        if queue_token is None:
+            raise
         return
-    if not _reserve_run_slot(run):
-        AgentRun.objects.filter(id=run_id, status=AgentRun.Status.PENDING).update(
-            task_id="", updated_at=timezone.now()
-        )
+    if run.status != Status.PENDING or (
+        queue_token is not None and run.queue_token != queue_token
+    ):
+        return
+    if not _reserve_run_slot(run, queue_token=queue_token):
         _dispatch_after_run(run)
         return
 
@@ -286,6 +328,8 @@ def execute_run(run_id: str) -> None:
                 run_state=result.to_state().to_string(),
                 approval_batch=uuid.uuid4(),
                 task_id="",
+                lease_token=None,
+                lease_expires_at=None,
             ):
                 _finish_cancelled(run)
         else:
@@ -308,6 +352,9 @@ def execute_run(run_id: str) -> None:
             if result is not None:
                 result.release_agents()
         finally:
+            # 只有当前 Worker 已退出 SDK 并清理后才可释放隔离。
+            if run.lease_token is not None:
+                _release_expired_session(run.pk, lease_token=run.lease_token)
             _dispatch_after_run(run)
 
 
@@ -317,6 +364,8 @@ def _finish_execution(run: AgentRun, status: Status, fields: TransitionFields) -
     fields["task_id"] = ""
     fields["run_state"] = ""
     fields["approval_batch"] = None
+    fields["lease_token"] = None
+    fields["lease_expires_at"] = None
     if transition_run(run, Status.RUNNING, status, **fields):
         return True
     _finish_cancelled(run)
@@ -333,6 +382,8 @@ def _finish_cancelled(run: AgentRun) -> None:
         task_id="",
         run_state="",
         approval_batch=None,
+        lease_token=None,
+        lease_expires_at=None,
     )
 
 
@@ -356,6 +407,8 @@ def cancel_agent_run(*, owner: AbstractBaseUser, run_id: uuid.UUID | str) -> Age
                 task_id="",
                 run_state="",
                 approval_batch=None,
+                queue_token="",
+                queue_expires_at=None,
             ):
                 transaction.on_commit(lambda: _dispatch_after_run(run))
                 return run
@@ -457,11 +510,33 @@ async def _monitor_execution(
     stop_stream: Callable[[], bool] | None = None,
 ) -> Result:
     """跨进程观察取消，超时或取消时等待 SDK 子任务退出。"""
-    cancelling = AgentRun.objects.filter(pk=run.pk, status=Status.CANCELLING)
-    if await cancelling.aexists():
-        raise _RunCancelled()
+    lease = AgentRun.objects.filter(pk=run.pk, lease_token=run.lease_token)
+    settings = get_settings()
+    lease_duration = timedelta(seconds=settings.worker_lease_seconds)
+    heartbeat_interval = min(settings.worker_lease_seconds / 3, 10)
+    loop = asyncio.get_running_loop()
+    next_heartbeat = loop.time()
+
+    async def check_lease() -> None:
+        """轮询取消，并按租约周期续期。已撤销的 Worker 不恢复租约。"""
+        nonlocal next_heartbeat
+        status = await lease.values_list("status", flat=True).afirst()
+        if status == Status.CANCELLING:
+            raise _RunCancelled()
+        if status != Status.RUNNING:
+            raise _RunLeaseLost("The worker lease was revoked.")
+        if loop.time() >= next_heartbeat:
+            now = timezone.now()
+            if not await lease.filter(
+                status=Status.RUNNING,
+                lease_expires_at__gt=now,
+            ).aupdate(lease_expires_at=now + lease_duration):
+                raise _RunLeaseLost("The worker lease expired before renewal.")
+            next_heartbeat = loop.time() + heartbeat_interval
+
+    await check_lease()
     worker = asyncio.create_task(execution())
-    deadline = asyncio.timeout(get_settings().execution_timeout)
+    deadline = asyncio.timeout(settings.execution_timeout)
     returned = False
     try:
         async with deadline:
@@ -471,8 +546,7 @@ async def _monitor_execution(
                     result = worker.result()
                     returned = True
                     return result
-                if await cancelling.aexists():
-                    raise _RunCancelled()
+                await check_lease()
     except TimeoutError as exc:
         if deadline.expired():
             raise RunExecutionTimeout("Agent execution timed out.") from exc
@@ -495,26 +569,45 @@ def _dispatch_after_run(run: AgentRun) -> None:
         )
 
 
-def _reserve_run_slot(run: AgentRun) -> bool:
+def _reserve_run_slot(run: AgentRun, *, queue_token: str | None = None) -> bool:
+    """在同一事务内消费派发令牌并领取执行租约。"""
     limit = get_concurrency_limit()
     with _dispatch_lock():
-        running_count = AgentRun.objects.filter(status__in=EXECUTING_STATUSES).count()
-        if running_count >= limit:
+        run.refresh_from_db()
+        if run.status != Status.PENDING or (
+            queue_token is not None and run.queue_token != queue_token
+        ):
             return False
-        if (
+        running_count = AgentRun.objects.filter(status__in=EXECUTING_STATUSES).count()
+        if running_count >= limit or (
             AgentRun.objects.filter(SESSION_HOLDER, session_id=run.session_id)
             .exclude(
                 pk=run.pk,
             )
             .exists()
         ):
+            AgentRun.objects.filter(
+                pk=run.pk,
+                status=Status.PENDING,
+                queue_token=run.queue_token,
+            ).update(
+                task_id="",
+                queue_token="",
+                queue_expires_at=None,
+                updated_at=timezone.now(),
+            )
             return False
-        run.refresh_from_db(fields=["status", "approval_batch", "started_at"])
+        now = timezone.now()
         return transition_run(
             run,
             Status.PENDING,
             Status.RUNNING,
-            started_at=run.started_at or timezone.now(),
+            started_at=run.started_at or now,
+            queue_token="",
+            queue_expires_at=None,
+            lease_token=uuid.UUID(run.queue_token) if run.queue_token else uuid.uuid4(),
+            lease_expires_at=now
+            + timedelta(seconds=get_settings().worker_lease_seconds),
         )
 
 
@@ -685,7 +778,15 @@ async def _consume_stream_events(
 def _persist_event(run: AgentRun, event: AgentEvent) -> None:
     """取得与状态转换相同的写锁，再分配事件序号。"""
     with transaction.atomic():
-        AgentRun.objects.filter(pk=run.pk).update(id=F("id"))
+        runs = AgentRun.objects.filter(pk=run.pk)
+        if run.lease_token is not None:
+            runs = runs.filter(
+                lease_token=run.lease_token, status__in=EXECUTING_STATUSES
+            )
+        if not runs.update(id=F("id")):
+            raise _RunLeaseLost(
+                "The worker lease was revoked before an event could be stored."
+            )
         event.sequence = max(event.sequence, next_event_sequence(run))
         event.save()
     notify_event(run, event)
@@ -717,8 +818,85 @@ def _event_type(event: StreamEvent) -> str:
     return event.type
 
 
+@dataclass(frozen=True)
+class ReconciliationResult:
+    """本次回收的任务预留、失效执行与重新派发数量。"""
+
+    expired_deliveries: int
+    expired_executions: int
+    dispatched: int
+
+
+def reconcile_agent_runs() -> ReconciliationResult:
+    """适合在 Worker 运行时补投无主派发，并隔离失去心跳的执行。"""
+    expired_executions = 0
+    with _dispatch_lock():
+        now = timezone.now()
+        legacy_deadline = now - timedelta(
+            seconds=get_settings().queue_reservation_seconds
+        )
+        expired_deliveries = (
+            AgentRun.objects.filter(status=Status.PENDING)
+            .exclude(
+                task_id="",
+            )
+            .filter(
+                Q(queue_expires_at__lte=now)
+                | Q(queue_expires_at__isnull=True, updated_at__lte=legacy_deadline)
+            )
+            .update(task_id="", queue_token="", queue_expires_at=None, updated_at=now)
+        )
+        expired = (
+            AgentRun.objects.select_for_update()
+            .filter(
+                status__in=EXECUTING_STATUSES,
+                lease_expires_at__lte=now,
+            )
+            .order_by("lease_expires_at", "pk")[:100]
+        )
+        for run in expired:
+            expired_executions += transition_run(
+                run,
+                Status(run.status),
+                Status.FAILED,
+                error="Worker lease expired. The external outcome may be unknown.",
+                finished_at=now,
+                run_state="",
+                approval_batch=None,
+            )
+    return ReconciliationResult(
+        expired_deliveries, expired_executions, dispatch_pending_runs()
+    )
+
+
+def _release_expired_session(
+    run_id: uuid.UUID, *, lease_token: uuid.UUID | None = None
+) -> bool:
+    """清除失败 Run 的 Session 隔离，可由旧 Worker 按自己的令牌回收。"""
+    runs = AgentRun.objects.filter(
+        pk=run_id, status=Status.FAILED, lease_token__isnull=False
+    )
+    if lease_token is not None:
+        runs = runs.filter(lease_token=lease_token)
+    released = runs.update(
+        lease_token=None, lease_expires_at=None, updated_at=timezone.now()
+    )
+    if released:
+        logger.info("Released fenced agent session", extra={"run_id": str(run_id)})
+    return bool(released)
+
+
+def release_expired_agent_run(run_id: uuid.UUID) -> bool:
+    """运维确认原 Worker 已退出后，开放该 Session 给其他 Run。"""
+    with transaction.atomic():
+        released = _release_expired_session(run_id)
+        if released:
+            transaction.on_commit(dispatch_pending_runs)
+    return released
+
+
 def recover_stuck_runs(mode: str, *, include_pending: bool = False) -> int:
-    """停机维护时恢复队列预留或结束不确定的执行；保留人工重放旧接口。"""
+    """保留停机恢复接口，只重投未执行的任务。"""
     if mode not in {"fail", "requeue"}:
         return 0
     updated = 0
@@ -731,17 +909,9 @@ def recover_stuck_runs(mode: str, *, include_pending: bool = False) -> int:
             if mode == "requeue" and previous == Status.PENDING:
                 updated += AgentRun.objects.filter(pk=run.pk, status=previous).update(
                     task_id="",
+                    queue_token="",
+                    queue_expires_at=None,
                     updated_at=timezone.now(),
-                )
-            elif mode == "requeue" and previous == Status.RUNNING and not run.run_state:
-                updated += transition_run(
-                    run,
-                    previous,
-                    Status.PENDING,
-                    error="",
-                    started_at=None,
-                    finished_at=None,
-                    task_id="",
                 )
             else:
                 updated += transition_run(
@@ -751,6 +921,8 @@ def recover_stuck_runs(mode: str, *, include_pending: bool = False) -> int:
                     error="Server restart",
                     finished_at=timezone.now(),
                     task_id="",
+                    queue_token="",
+                    queue_expires_at=None,
                     run_state="",
                     approval_batch=None,
                 )

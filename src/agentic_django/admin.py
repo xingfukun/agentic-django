@@ -87,7 +87,7 @@ class AgentRunAdmin(RunAdminBase):
     list_filter = ("status", "agent_key")
     search_fields = ("id", "agent_key")
     readonly_fields = ("created_at", "updated_at", "started_at", "finished_at")
-    exclude = ("run_state", "approval_batch")
+    exclude = ("run_state", "approval_batch", "queue_token", "lease_token")
     inlines = [AgentEventInline]
     actions = ["requeue_runs", "purge_runs"]
 
@@ -129,7 +129,12 @@ class AgentRunAdmin(RunAdminBase):
                         pk=run.pk,
                         status=previous,
                         approval_batch__isnull=True,
-                    ).update(task_id="", updated_at=timezone.now())
+                    ).update(
+                        task_id="",
+                        queue_token="",
+                        queue_expires_at=None,
+                        updated_at=timezone.now(),
+                    )
                 else:
                     changed = transition_run(
                         run,

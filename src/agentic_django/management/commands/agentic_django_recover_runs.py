@@ -8,14 +8,14 @@ from agentic_django.services import recover_stuck_runs
 
 
 class Command(BaseCommand):
-    help = "Mark running agent runs as failed or requeue them."
+    help = "Fail interrupted executions and optionally recover pending deliveries."
 
     def add_arguments(self, parser: ArgumentParser) -> None:
         parser.add_argument(
             "--mode",
             choices=["fail", "requeue"],
             default="fail",
-            help="Recovery mode for running runs.",
+            help="Requeue retries pending deliveries. Interrupted executions fail.",
         )
 
         parser.add_argument(

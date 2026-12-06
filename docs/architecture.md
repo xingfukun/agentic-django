@@ -171,8 +171,8 @@ unsent reservations held by that caller.
 ## Session execution
 
 Only one run per session can hold the session. Running, cancelling, waiting
-approval, and queued approval resumes hold it. Dispatch and execution check
-this rule under the dispatch lock. A write to the lock row starts the transaction
+approval, queued approval resumes, and fenced failed attempts hold it. Dispatch
+and execution check this rule under the dispatch lock. A write to the lock row starts the transaction
 before any run reads, which also serializes SQLite workers. A database constraint
 also enforces the session rule.
 The reservation covers history reads and writes for the complete run. Database
@@ -183,15 +183,14 @@ constraint migration if a session has more than one running row.
 
 ## Recovery
 
-Recovery is an explicit maintenance operation. Stop workers and pause submissions
-before recovery. Process startup does not reset active runs. Requeue can repeat
-tool actions, so the operator must check that repetition is safe.
+The periodic reconciler replaces overdue pending reservations and fails expired
+execution leases. It releases a global slot and keeps the session reserved
+until the original worker settles or an operator releases it. See
+[Reliable scheduling](reliable-scheduling.md) for semantics and deployment.
 
-Recovery handles running and cancelling rows. `--include-pending` also handles
-pending rows with a reservation or task ID. Use it after an interrupted queue
-submission. Remove affected old tasks from the queue before this operation.
-Requeue preserves a queued resume's checkpoint. An interrupted resumed run or
-cancelling run is marked failed because its SDK work may have had side effects.
+Stop workers and pause submissions before offline recovery. The offline command
+fails running or cancelling executions. With `--include-pending` it can also
+recover pending reservations and preserve a queued resume's checkpoint.
 
 ## Cleanup and session reuse
 

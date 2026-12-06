@@ -16,7 +16,7 @@ def test_runtime_migration_preserves_existing_data_and_stops_pauses_on_downgrade
 ) -> None:
     """先写入上游结构，再验证迁移及旧 Worker 不会重放已排队审批。"""
     before = [("agentic_django", "0003_agentrequestlimit")]
-    after = [("agentic_django", "0004_runtime_lifecycle")]
+    after = MigrationExecutor(connection).loader.graph.leaf_nodes("agentic_django")
     try:
         executor = MigrationExecutor(connection)
         executor.migrate(before)
@@ -49,5 +49,33 @@ def test_runtime_migration_preserves_existing_data_and_stops_pauses_on_downgrade
         )
         assert restored.status == "failed" and restored.task_id == ""
         assert restored.input_payload == "old" and restored.finished_at is not None
+    finally:
+        MigrationExecutor(connection).migrate(after)
+
+
+@pytest.mark.django_db(transaction=True)
+def test_downgrade_clears_tagged_deliveries_and_retains_pending_runs(
+    user: User,
+) -> None:
+    """降级后让旧版本能为保存的 Pending Run 重新派发。"""
+    from agentic_django.models import AgentSession
+
+    before = [("agentic_django", "0004_runtime_lifecycle")]
+    after = MigrationExecutor(connection).loader.graph.leaf_nodes("agentic_django")
+    session = AgentSession.objects.create(session_key="delivery", owner=user)
+    run = AgentRun.objects.create(
+        owner=user,
+        session=session,
+        input_payload="persist this",
+        queue_token=str(uuid4()),
+        task_id="tagged-rq-job",
+    )
+    try:
+        executor = MigrationExecutor(connection)
+        executor.migrate(before)
+        apps = executor.loader.project_state(before).apps
+        old_run = apps.get_model("agentic_django", "AgentRun").objects.get(pk=run.pk)
+        assert old_run.status == "pending" and old_run.task_id == ""
+        assert old_run.input_payload == "persist this"
     finally:
         MigrationExecutor(connection).migrate(after)

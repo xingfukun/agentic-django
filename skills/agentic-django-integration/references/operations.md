@@ -30,23 +30,15 @@ manage retention in an external session backend.
 
 ## Run recovery
 
-Stop all run workers and pause submissions before manual recovery. Do not infer
-that a run has stopped from a new process starting. Requeue only when repeating
-the run and its tool actions is safe.
+Schedule the online reconciler in production. It replaces overdue pending
+deliveries and fails expired worker leases.
 
 ```bash
-python manage.py agentic_django_recover_runs --mode=fail
-python manage.py agentic_django_recover_runs --mode=requeue
+python manage.py agentic_django_reconcile_runs
 ```
 
-To recover a pending run whose queue submission was interrupted, add
-`--include-pending`. This includes all pending rows with reservations or task
-IDs. Stop workers and submissions, then remove the affected old tasks from the
-queue before using this option. Default recovery leaves pending rows unchanged.
-
-```bash
-python manage.py agentic_django_recover_runs --mode=requeue --include-pending
-```
+Use the [recovery guide](../../../docs/reliable-scheduling.md) for lease
+settings, session release, and the offline recovery command.
 
 ## RQ setup
 

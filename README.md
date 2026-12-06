@@ -375,26 +375,16 @@ runs and items. Sessions with pending or session-reserving work are retained, in
 when nonempty cleanup is enabled. The host app must manage external history
 retention.
 
-Recover runs stuck in `running` after a restart:
+Schedule regular reconciliation alongside production queue workers:
 
 ```bash
-python manage.py agentic_django_recover_runs --mode=fail
-python manage.py agentic_django_recover_runs --mode=requeue
+python manage.py agentic_django_reconcile_runs
 ```
 
-Recovery is manual. Stop all run workers and pause submissions before recovery.
-A new process must not reset work that another worker still executes. The
-`AGENTIC_DJANGO_STARTUP_RECOVERY` setting has been removed. Requeue only when
-repeating the run and its tool actions is safe.
-
-If submission stopped after reserving a pending run, use `--include-pending`.
-This includes all pending runs with queue reservations or task IDs. Stop workers,
-pause submissions, and remove the affected old tasks from the queue first.
-Without this flag, recovery leaves pending reservations unchanged.
-
-```bash
-python manage.py agentic_django_recover_runs --mode=requeue --include-pending
-```
+Reconciliation retries missing deliveries and marks expired worker leases as
+failed. The session stays reserved until the worker finishes cleanup or an
+operator releases it after confirming that worker stopped. See the
+[recovery guide](docs/reliable-scheduling.md) for settings and rollout steps.
 
 ## Security notes
 

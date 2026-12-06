@@ -10,6 +10,9 @@
 - Add owner-scoped sync and async services for approval and cancellation, and
   configurable timeouts for active SDK execution.
 - Validate lifecycle and migration behavior against SQLite and PostgreSQL.
+- Recover missing and duplicate task deliveries with database-backed
+  reservations and worker leases. Isolate expired executions until cleanup or
+  operator release. Verify recovery with real Redis and RQ worker processes.
 
 Earlier releases are documented in the
 [upstream release history](https://github.com/btfranklin/agentic-django/releases).

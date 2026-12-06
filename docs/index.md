@@ -17,6 +17,7 @@ structure, implementation boundaries, and validation rules.
 | Compare implementation to original design intent | [Historical design record](../AGENTIC_DJANGO_DESIGN.md) |
 | Plan the runtime fork | [Roadmap](../ROADMAP.md), [upstream review](architecture-review.md), and [run lifecycle decision](decisions/0001-run-lifecycle.md) |
 | Integrate approvals, cancellation or execution deadlines | [Runtime Core](runtime-core.md) |
+| Operate queue recovery and worker leases | [Reliable scheduling](reliable-scheduling.md) and [lease ADR](decisions/0002-run-delivery-and-leases.md) |
 
 ## Current Sources Of Truth
 

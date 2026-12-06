@@ -87,9 +87,11 @@ static documentation; template rendering remains covered by pytest.
   limit overflow, and multipart forms with CSRF checks enabled.
 - Test admin action permissions, saves that race with worker completion,
   anonymous and cross-owner requests, cleanup races, and interrupted queue
-  submissions. The RQ test loads the backend and
-  submits the package task with a mocked queue; it does not need Redis. CI
-  installs the RQ extra so this test cannot be skipped for a missing dependency.
+  submissions. The RQ adapter contract test uses a queue double. The real RQ
+  integration test uses an isolated Redis instance and worker processes to
+  verify duplicate delivery, heartbeat, and a worker killed after a tool
+  side effect. For local validation set `AGENTIC_DJANGO_TEST_REDIS_URL` to a
+  dedicated test instance and run `pdm run pytest tests/test_rq_backend.py`.
 - For migrations or long-running workflows, include success and failure-path
   regressions.
 
@@ -100,6 +102,7 @@ static documentation; template rendering remains covered by pytest.
 - The same workflow runs the offline documentation check in a separate job.
 - The PostgreSQL job exercises approvals, concurrent decisions, cancellation,
   session exclusivity and migration against a PostgreSQL service.
+- The same job runs the RQ integration against a Redis service.
 - [Python publishing workflow](../.github/workflows/python-publish.yml) builds
   with PDM and publishes through PyPI trusted publishing on release publication.
 - [Draft release workflow](../.github/workflows/create-draft-release.yml) drafts

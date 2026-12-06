@@ -39,6 +39,8 @@ class AgenticDjangoSettings:
     max_input_bytes: int | None
     max_input_items: int | None
     execution_timeout: int | None
+    queue_reservation_seconds: int
+    worker_lease_seconds: int
 
 
 def _get_setting(name: str, default: object = None) -> object:
@@ -63,6 +65,16 @@ def _positive_integer(name: str) -> int | None:
     value = _get_setting(name)
     if value is not None and (type(value) is not int or value < 1):
         raise ImproperlyConfigured(f"{name} must be an integer >= 1 or None")
+    return value
+
+
+def _duration(name: str, default: int) -> int:
+    """校验租约时长，避免 datetime 运算溢出。"""
+    value = _get_setting(name, default)
+    if type(value) is not int or not 1 <= value <= 2_147_483_647:
+        raise ImproperlyConfigured(
+            f"{name} must be an integer between 1 and 2147483647"
+        )
     return value
 
 
@@ -105,6 +117,10 @@ def get_settings() -> AgenticDjangoSettings:
         max_input_bytes=_positive_integer("AGENTIC_DJANGO_MAX_INPUT_BYTES"),
         max_input_items=_positive_integer("AGENTIC_DJANGO_MAX_INPUT_ITEMS"),
         execution_timeout=_positive_integer("AGENTIC_DJANGO_EXECUTION_TIMEOUT"),
+        queue_reservation_seconds=_duration(
+            "AGENTIC_DJANGO_QUEUE_RESERVATION_SECONDS", 300
+        ),
+        worker_lease_seconds=_duration("AGENTIC_DJANGO_WORKER_LEASE_SECONDS", 60),
     )
 
 

@@ -268,9 +268,13 @@ def _replace_run_task(
     monkeypatch: pytest.MonkeyPatch,
     enqueue: Callable[[str], DummyTaskResult],
 ) -> None:
+    def reserved_enqueue(run_id: str, queue_token: str) -> DummyTaskResult:
+        assert AgentRun.objects.filter(pk=run_id, queue_token=queue_token).exists()
+        return enqueue(run_id)
+
     monkeypatch.setattr(
         "agentic_django.tasks.run_agent_task",
-        SimpleNamespace(enqueue=enqueue),
+        SimpleNamespace(enqueue=reserved_enqueue),
     )
 
 
@@ -824,6 +828,24 @@ def test_recovery_leaves_pending_reservations_unless_requested(user: User) -> No
     run.refresh_from_db()
     assert run.status == AgentRun.Status.PENDING
     assert run.task_id == "queued:abandoned"
+
+
+@pytest.mark.django_db()
+def test_offline_requeue_does_not_replay_an_interrupted_attempt(user: User) -> None:
+    """旧命令的重排模式也不得重新运行副作用未知的执行。"""
+    from django.core.management import call_command
+
+    session = AgentSession.objects.create(session_key="interrupted", owner=user)
+    run = AgentRun.objects.create(
+        session=session,
+        owner=user,
+        input_payload="effect",
+        status=AgentRun.Status.RUNNING,
+    )
+    call_command("agentic_django_recover_runs", mode="requeue", include_pending=True)
+    run.refresh_from_db()
+    assert run.status == AgentRun.Status.FAILED
+    assert run.task_id == "" and run.finished_at is not None
 
 
 @pytest.mark.django_db(transaction=True)

@@ -18,14 +18,14 @@ from agentic_django.types import JsonValue
 Status = AgentRun.Status
 EXECUTING_STATUSES = (Status.RUNNING, Status.CANCELLING)
 TERMINAL_STATUSES = (Status.COMPLETED, Status.FAILED, Status.CANCELLED)
-SESSION_HOLDER = Q(status__in=(*EXECUTING_STATUSES, Status.WAITING_APPROVAL)) | Q(
-    status=Status.PENDING,
-    approval_batch__isnull=False,
+SESSION_HOLDER = (
+    Q(status__in=(*EXECUTING_STATUSES, Status.WAITING_APPROVAL))
+    | Q(status=Status.PENDING, approval_batch__isnull=False)
+    | Q(status=Status.FAILED, lease_token__isnull=False)
 )
 _TRANSITIONS: dict[Status, set[Status]] = {
     Status.PENDING: {Status.RUNNING, Status.CANCELLED, Status.FAILED},
     Status.RUNNING: {
-        Status.PENDING,
         Status.WAITING_APPROVAL,
         Status.CANCELLING,
         Status.COMPLETED,
@@ -52,6 +52,10 @@ class TransitionFields(TypedDict, total=False):
     run_state: str
     started_at: datetime | None
     task_id: str
+    queue_token: str
+    queue_expires_at: datetime | None
+    lease_token: UUID | None
+    lease_expires_at: datetime | None
 
 
 def transition_run(
@@ -60,7 +64,7 @@ def transition_run(
     status: Status,
     **fields: Unpack[TransitionFields],
 ) -> bool:
-    """仅当状态与审批批次仍匹配时写入。调用者可在竞争失败后重新读取。"""
+    """仅当状态、审批批次与执行所有权仍匹配时写入。"""
     if status not in _TRANSITIONS[previous]:
         raise ValueError(f"Invalid run transition: {previous} -> {status}")
     with transaction.atomic():
@@ -68,6 +72,8 @@ def transition_run(
             pk=run.pk,
             status=previous,
             approval_batch=run.approval_batch,
+            queue_token=run.queue_token,
+            lease_token=run.lease_token,
         ).update(status=status, updated_at=timezone.now(), **fields)
         if not changed:
             return False

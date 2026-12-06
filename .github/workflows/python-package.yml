@@ -54,13 +54,20 @@ jobs:
                 options: >-
                     --health-cmd "pg_isready -U runtime_test"
                     --health-interval 5s --health-timeout 5s --health-retries 10
+            redis:
+                image: redis:8-alpine
+                ports:
+                    - 6379/tcp
+                options: >-
+                    --health-cmd "redis-cli ping"
+                    --health-interval 5s --health-timeout 5s --health-retries 10
         steps:
             - uses: actions/checkout@v7
             - uses: actions/setup-python@v6
               with:
                   python-version: "3.14"
             - uses: pdm-project/setup-pdm@v4
-            - run: pdm install --frozen-lockfile --group dev --group postgres
+            - run: pdm install --frozen-lockfile --group dev --group postgres --group rq
             - name: Test runtime lifecycle and migrations against PostgreSQL
               env:
                   PGPORT: ${{ job.services.postgres.ports[5432] }}
@@ -68,6 +75,10 @@ jobs:
               run: >-
                   pdm run pytest --ds=tests.postgres_settings
                   tests/test_runtime_lifecycle.py tests/test_runtime_migration.py
+            - name: Test real RQ worker recovery against Redis
+              env:
+                  AGENTIC_DJANGO_TEST_REDIS_URL: redis://127.0.0.1:${{ job.services.redis.ports[6379] }}/0
+              run: pdm run pytest tests/test_rq_backend.py
 
     docs:
         runs-on: ubuntu-latest

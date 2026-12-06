@@ -116,6 +116,12 @@ class AgentRun(models.Model):
         default=dict, blank=True
     )
     task_id = models.CharField(max_length=200, blank=True, default="")
+    queue_token = models.CharField(
+        max_length=36, blank=True, default="", editable=False
+    )
+    queue_expires_at = models.DateTimeField(null=True, editable=False)
+    lease_token = models.UUIDField(null=True, editable=False)
+    lease_expires_at = models.DateTimeField(null=True, editable=False)
     run_state = models.TextField(blank=True, default="", editable=False)
     approval_batch = models.UUIDField(null=True, editable=False)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -128,7 +134,8 @@ class AgentRun(models.Model):
                 condition=models.Q(
                     status__in=("running", "waiting_approval", "cancelling")
                 )
-                | models.Q(status="pending", approval_batch__isnull=False),
+                | models.Q(status="pending", approval_batch__isnull=False)
+                | models.Q(status="failed", lease_token__isnull=False),
                 name="agent_run_one_active_session",
             ),
         ]
@@ -140,6 +147,12 @@ class AgentRun(models.Model):
             models.Index(
                 fields=["status", "created_at"],
                 name="agent_run_status_created_idx",
+            ),
+            models.Index(
+                fields=["status", "queue_expires_at"], name="agent_run_queue_due_idx"
+            ),
+            models.Index(
+                fields=["status", "lease_expires_at"], name="agent_run_lease_due_idx"
             ),
         ]
 
