@@ -2,6 +2,9 @@
 
 Use the [native SSE endpoint](../../../docs/native-stream.md) for cursor-based
 live delivery of persisted events. The JSON endpoint remains available for polling.
+The [frontend integration guide](../../../docs/frontend-integrations.md) covers
+AI SDK UI Message Stream, assistant-ui, HTMX and the owner-scoped approval and
+cancellation endpoints.
 
 ## Enable events
 

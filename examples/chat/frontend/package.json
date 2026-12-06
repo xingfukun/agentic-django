@@ -1,0 +1,23 @@
+{
+  "name": "django-agent-runtime-chat-example",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "esbuild src/react.jsx src/htmx.js --bundle --minify --outdir=../static/chat/bundles",
+    "test": "playwright test"
+  },
+  "dependencies": {
+    "@ai-sdk/react": "4.0.196",
+    "@assistant-ui/ai-sdk": "0.0.20",
+    "@assistant-ui/react": "0.15.38",
+    "ai": "7.1.1",
+    "htmx-ext-sse": "2.2.4",
+    "htmx.org": "2.0.11",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.2",
+    "esbuild": "0.28.2"
+  }
+}

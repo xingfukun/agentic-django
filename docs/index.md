@@ -19,6 +19,7 @@ structure, implementation boundaries, and validation rules.
 | Integrate approvals, cancellation or execution deadlines | [Runtime Core](runtime-core.md) |
 | Operate queue recovery and worker leases | [Reliable scheduling](reliable-scheduling.md) and [lease ADR](decisions/0002-run-delivery-and-leases.md) |
 | Consume ordered run events using SSE | [Native event stream](native-stream.md) and [events ADR](decisions/0003-ordered-run-events.md) |
+| Integrate AI SDK, assistant-ui, or HTMX | [Frontend integrations](frontend-integrations.md) and [frontend protocol ADR](decisions/0004-frontend-runtime-protocols.md) |
 
 ## Current Sources Of Truth
 

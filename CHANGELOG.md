@@ -17,6 +17,8 @@
   gaps. Add owner-scoped custom data publishing for active Runs.
 - Stream SDK text in short-lived batches with optional Redis body storage and
   explicit replay gaps after expiry or eviction.
+- Add AI SDK v7 UI Message Stream projection, owner-scoped HTTP approval and
+  cancellation, session run history, and assistant-ui and HTMX browser examples.
 
 Earlier releases are documented in the
 [upstream release history](https://github.com/btfranklin/agentic-django/releases).

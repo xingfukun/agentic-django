@@ -6,7 +6,7 @@ import asyncio
 import json
 import re
 import time
-from collections.abc import AsyncIterator, Iterator
+from collections.abc import AsyncIterator, Callable, Iterable, Iterator
 from uuid import UUID
 
 from asgiref.sync import sync_to_async
@@ -36,13 +36,30 @@ def _frame(sequence: int, kind: str, payload: JsonObject) -> str:
     return f"id: {sequence}\nevent: {event_type}\ndata: {json.dumps(payload)}\n\n"
 
 
+def _native_format(sequence: int, kind: str, payload: JsonObject) -> Iterable[str]:
+    """原生 SSE 保留既有的事件名称和结束消息。"""
+    if kind == "run_end":
+        payload = {"status": payload["status"]}
+    return (_frame(sequence, kind, payload),)
+
+
 class _RunStream:
     """为同一次 HTTP 连接保存游标，不和其它进程共享内存。"""
 
-    def __init__(self, owner: AbstractBaseUser, run_id: UUID, after: int) -> None:
+    def __init__(
+        self,
+        owner: AbstractBaseUser,
+        run_id: UUID,
+        after: int,
+        *,
+        encode: Callable[[int, str, JsonObject], Iterable[str]] = _native_format,
+        opening: tuple[str, ...] = (": connected\n\n",),
+    ) -> None:
         self.owner = owner
         self.run_id = run_id
         self.after = after
+        self.encode = encode
+        self.opening = opening
         self.heartbeat_at = time.monotonic() + _HEARTBEAT_SECONDS
 
     def poll(self) -> tuple[list[str], bool]:
@@ -87,8 +104,8 @@ class _RunStream:
                 event_type = event.event_type
             self._gap(frames, event.sequence - 1)
             self.after = event.sequence
-            frames.append(
-                _frame(
+            frames.extend(
+                self.encode(
                     event.sequence,
                     event_type,
                     {
@@ -106,7 +123,16 @@ class _RunStream:
             run.status in TERMINAL_STATUSES and self.after >= run.last_event_sequence
         )
         if finished:
-            frames.append(_frame(self.after, "run_end", {"status": run.status}))
+            frames.extend(
+                self.encode(
+                    self.after,
+                    "run_end",
+                    {
+                        "status": run.status,
+                        "final_output": run.final_output,
+                    },
+                )
+            )
         if not frames and time.monotonic() >= self.heartbeat_at:
             frames.append(": heartbeat\n\n")
         if frames:
@@ -116,8 +142,8 @@ class _RunStream:
     def _gap(self, frames: list[str], last_missing: int) -> None:
         """推进已过期游标，告诉客户端哪些范围不能补读。"""
         if last_missing > self.after:
-            frames.append(
-                _frame(
+            frames.extend(
+                self.encode(
                     last_missing,
                     "run_gap",
                     {
@@ -130,7 +156,7 @@ class _RunStream:
 
     def __iter__(self) -> Iterator[str]:
         """WSGI 迭代由请求线程读取数据库与等待。"""
-        yield ": connected\n\n"
+        yield from self.opening
         while True:
             frames, stop = self.poll()
             yield from frames
@@ -141,7 +167,8 @@ class _RunStream:
 
     async def __aiter__(self) -> AsyncIterator[str]:
         """ASGI 等待时释放线程，ORM 查询通过 Django 的同步边界。"""
-        yield ": connected\n\n"
+        for frame in self.opening:
+            yield frame
         poll = sync_to_async(self.poll, thread_sensitive=True)
         while True:
             frames, stop = await poll()
@@ -151,6 +178,25 @@ class _RunStream:
                 return
             if not frames:
                 await asyncio.sleep(_POLL_SECONDS)
+
+
+def stream_response(
+    request: HttpRequest,
+    stream: _RunStream,
+    *,
+    extra_headers: dict[str, str] | None = None,
+) -> StreamingHttpResponse:
+    """按请求所在的服务器协议选择迭代方式，防止缓冲整个响应。"""
+    content = aiter(stream) if isinstance(request, ASGIRequest) else iter(stream)
+    return StreamingHttpResponse(
+        content,
+        content_type="text/event-stream",
+        headers={
+            "Cache-Control": "private, no-store",
+            "X-Accel-Buffering": "no",
+            **(extra_headers or {}),
+        },
+    )
 
 
 class AgentRunStreamView(LoginRequiredMixin, View):
@@ -180,10 +226,4 @@ class AgentRunStreamView(LoginRequiredMixin, View):
                 status=204, headers={"Cache-Control": "private, no-store"}
             )
 
-        stream = _RunStream(owner, run_id, after)
-        content = aiter(stream) if isinstance(request, ASGIRequest) else iter(stream)
-        return StreamingHttpResponse(
-            content,
-            content_type="text/event-stream",
-            headers={"Cache-Control": "private, no-store", "X-Accel-Buffering": "no"},
-        )
+        return stream_response(request, _RunStream(owner, run_id, after))

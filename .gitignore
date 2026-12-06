@@ -129,3 +129,7 @@ $RECYCLE.BIN/
 # Local scratch
 # -----------------------------------------------------------------------------
 sandbox/
+/examples/chat/frontend/node_modules/
+/examples/chat/frontend/playwright-report/
+/examples/chat/frontend/test-results/
+/examples/chat/static/chat/bundles/

@@ -33,7 +33,7 @@ jobs:
                   pdm install --group dev --group rq
             - name: Lint with ruff
               run: |
-                  pdm run ruff check src tests --statistics
+                  pdm run ruff check src tests examples --statistics
             - name: Check types with Mypy
               run: pdm run typecheck
             - name: Test with pytest
@@ -81,6 +81,39 @@ jobs:
               env:
                   AGENTIC_DJANGO_TEST_REDIS_URL: redis://127.0.0.1:${{ job.services.redis.ports[6379] }}/0
               run: pdm run pytest tests/test_rq_backend.py
+
+    frontend:
+        runs-on: ubuntu-latest
+        services:
+            redis:
+                image: redis:8-alpine
+                ports:
+                    - 6379/tcp
+                options: >-
+                    --health-cmd "redis-cli ping"
+                    --health-interval 5s --health-timeout 5s --health-retries 10
+        steps:
+            - uses: actions/checkout@v7
+            - uses: actions/setup-python@v6
+              with:
+                  python-version: "3.14"
+            - uses: actions/setup-node@v6
+              with:
+                  node-version: "22"
+                  cache: npm
+                  cache-dependency-path: examples/chat/frontend/package-lock.json
+            - uses: pdm-project/setup-pdm@v4
+            - run: pdm install --frozen-lockfile --group dev --group rq
+            - name: Check example types
+              run: pdm run mypy --explicit-package-bases examples/chat
+            - run: npm ci
+              working-directory: examples/chat/frontend
+            - run: npx playwright install --with-deps chromium
+              working-directory: examples/chat/frontend
+            - name: Exercise real client protocols over Django ASGI and RQ
+              env:
+                  AGENT_RUNTIME_EXAMPLE_REDIS_URL: redis://127.0.0.1:${{ job.services.redis.ports[6379] }}/0
+              run: pdm run bash examples/chat/verify.sh
 
     docs:
         runs-on: ubuntu-latest

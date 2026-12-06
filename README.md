@@ -108,6 +108,11 @@ The JSON endpoints need no HTMX setup. Continue with [HTMX](#htmx) for HTML
 polling, [optional configuration](#optional-configuration) for background tasks
 and limits, or [usage examples](#usage-examples) for custom views.
 
+The [frontend integration guide](docs/frontend-integrations.md) shows native
+SSE, AI SDK UI Message Stream, assistant-ui and HTMX using the same Django
+Run and Session. The [chat example](examples/chat/README.md) runs locally
+with an offline model or an OpenAI provider.
+
 ## Repository docs
 
 Maintainers and coding agents should start with `docs/index.md`. The current

@@ -1,8 +1,8 @@
 # Architecture
 
-Agentic Django is a reusable Django 6 app that persists OpenAI Agents SDK
-sessions, dispatches agent runs through Django tasks, and exposes owner-scoped
-JSON and HTMX polling endpoints and native SSE for durable events.
+Django Agent Runtime is a reusable Django 6 app that persists OpenAI Agents SDK
+sessions and dispatches agent runs through Django tasks. Owner-scoped HTTP
+endpoints support JSON, HTMX fragments, native SSE and AI SDK UI Message Stream.
 
 ## Package Surface
 
@@ -21,6 +21,7 @@ JSON and HTMX polling endpoints and native SSE for durable events.
 | Tasks | `src/agentic_django/tasks.py` | Defines the Django task entry point that calls `execute_run`. |
 | Request limits | `src/agentic_django/rate_limits.py` | Reserves requests with conditional database updates to one counter per owner. |
 | Views and URLs | `src/agentic_django/views.py`, `src/agentic_django/urls.py` | Provide authenticated run creation, status, fragment, event, and session-history endpoints. |
+| Stream adapters | `src/agentic_django/streaming.py`, `src/agentic_django/ai_sdk.py` | Read one ordered Run timeline and map it to native SSE or AI SDK UI Message Stream. |
 | Templates and CSS | `src/agentic_django/templates/agentic_django/`, `src/agentic_django/static/agentic_django/` | Ship default HTMX fragments and minimal package styling. |
 | Operations | `src/agentic_django/management/commands/` | Provides cleanup and run-recovery commands. |
 
@@ -48,7 +49,8 @@ JSON and HTMX polling endpoints and native SSE for durable events.
    sends `agent_run_failed`, and re-raises for worker observability.
 8. HTMX clients poll the fragment endpoint. Terminal runs return
    `HttpResponseStopPolling` and emit `HX-Trigger: run-update` so dependent UI
-   panels can update from the same polling loop.
+   panels can update from the same polling loop. Streaming clients use the
+   [frontend integration endpoints](frontend-integrations.md).
 
 ## Ownership And Security Invariants
 
@@ -87,6 +89,9 @@ Keep dependencies mostly one-way:
 - `tasks.py` should remain a thin task entry point into services.
 - `views.py` owns HTTP payload validation and response shape, then delegates
   execution to services/session helpers.
+- Stream adapters read owned Run events. The AI SDK projection depends on the
+  shared native stream reader and leaves the execution layer independent of
+  frontend message models.
 
 If a change needs a new cross-layer edge, document the reason here and add a
 test for the behavior that made the edge necessary.

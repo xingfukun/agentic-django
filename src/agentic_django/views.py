@@ -7,7 +7,8 @@ from uuid import UUID
 
 from django.contrib.auth.base_user import AbstractBaseUser
 from django.contrib.auth.mixins import LoginRequiredMixin
-from django.http import HttpRequest, HttpResponse, JsonResponse
+from django.http import Http404, HttpRequest, HttpResponse, JsonResponse
+from django.http.response import HttpResponseBase
 from django.shortcuts import get_object_or_404, render
 from django.template.loader import render_to_string
 from django.views import View
@@ -19,7 +20,14 @@ from agentic_django.lifecycle import TERMINAL_STATUSES
 from agentic_django.models import AgentEvent, AgentRun, AgentSession
 from agentic_django.rate_limits import admit_request
 from agentic_django.registry import get_agent_registry
-from agentic_django.services import submit_agent_run
+from agentic_django.services import (
+    InvalidApprovalDecisions,
+    RunStateConflict,
+    cancel_agent_run,
+    get_run_approvals,
+    resolve_run_approvals,
+    submit_agent_run,
+)
 from agentic_django.sessions import get_session
 from agentic_django.types import (
     JsonObject,
@@ -36,7 +44,7 @@ TERMINAL_RUN_STATUSES = frozenset(TERMINAL_STATUSES)
 
 
 class AgentRunCreateView(LoginRequiredMixin, View):
-    def post(self, request: HttpRequest) -> HttpResponse:
+    def post(self, request: HttpRequest) -> HttpResponseBase:
         limit_error = _enforce_request_limits(request)
         if limit_error is not None:
             return limit_error
@@ -100,9 +108,21 @@ class AgentRunCreateView(LoginRequiredMixin, View):
             metadata=metadata,
         )
 
+        return self.run_response(request, run)
+
+    def run_response(self, request: HttpRequest, run: AgentRun) -> HttpResponseBase:
+        """让外部协议复用 Run 创建和校验，只替换成功响应。"""
         if _is_htmx(request):
             return _render_run_fragment_response(request, run)
         return JsonResponse({"run_id": str(run.id), "status": run.status})
+
+
+class AgentRunUIStreamCreateView(AgentRunCreateView):
+    def run_response(self, request: HttpRequest, run: AgentRun) -> HttpResponseBase:
+        """把新建 Run 接到 AI SDK 的流，继续使用原数据库记录。"""
+        from agentic_django.ai_sdk import ui_stream_response
+
+        return ui_stream_response(request, _authenticated_owner(request), run.id)
 
 
 class AgentRunDetailView(LoginRequiredMixin, View):
@@ -123,6 +143,110 @@ class AgentRunFragmentView(LoginRequiredMixin, View):
     def get(self, request: HttpRequest, run_id: UUID) -> HttpResponse:
         run = get_object_or_404(AgentRun, id=run_id, owner=request.user)
         return _render_run_fragment_response(request, run)
+
+
+class AgentRunApprovalView(LoginRequiredMixin, View):
+    def get(self, request: HttpRequest, run_id: UUID) -> HttpResponse:
+        """读取当前审批批次，避免将 SDK 快照放入 HTTP 响应。"""
+        try:
+            batch = get_run_approvals(
+                owner=_authenticated_owner(request), run_id=run_id
+            )
+        except AgentRun.DoesNotExist as exc:
+            raise Http404 from exc
+        except RunStateConflict:
+            return JsonResponse({"error": "No current approval batch"}, status=409)
+        return JsonResponse({"run_id": str(run_id), **batch.public_data()})
+
+    def post(self, request: HttpRequest, run_id: UUID) -> HttpResponse:
+        """提交当前批次的全部决定，CSRF 检查由 Django 中间件执行。"""
+        try:
+            if request.content_type == "application/json":
+                payload = _parse_payload(request)
+                value = payload.get("decisions")
+                if not isinstance(value, list) or not all(
+                    type(item) is bool for item in value
+                ):
+                    raise ValueError("decisions must be an array of booleans")
+                decisions = {index: item is True for index, item in enumerate(value)}
+                batch_id = payload.get("batch_id")
+            else:
+                batch_id = request.POST.get("batch_id")
+                decisions = {}
+                for key, item in request.POST.items():
+                    if key.startswith("decision-"):
+                        if not re.fullmatch(
+                            r"decision-[0-9]{1,10}", key
+                        ) or item not in {"yes", "no"}:
+                            raise ValueError("Invalid approval form decision")
+                        decisions[int(key.removeprefix("decision-"))] = item == "yes"
+            if not isinstance(batch_id, str):
+                raise ValueError("batch_id must be a UUID")
+            parsed_id = UUID(batch_id)
+        except ValueError as exc:
+            return JsonResponse({"error": str(exc)}, status=400)
+        try:
+            run = resolve_run_approvals(
+                owner=_authenticated_owner(request),
+                run_id=run_id,
+                batch_id=parsed_id,
+                decisions=decisions,
+            )
+        except AgentRun.DoesNotExist as exc:
+            raise Http404 from exc
+        except RunStateConflict:
+            return JsonResponse({"error": "The approval batch has changed"}, status=409)
+        except InvalidApprovalDecisions:
+            return JsonResponse(
+                {"error": "Supply one decision per tool call"}, status=400
+            )
+        if _is_htmx(request):
+            return _render_run_fragment_response(request, run)
+        return JsonResponse({"run_id": str(run.id), "status": run.status})
+
+
+class AgentRunCancelView(LoginRequiredMixin, View):
+    def post(self, request: HttpRequest, run_id: UUID) -> HttpResponse:
+        """显式取消 Run，关闭任意 SSE 连接都不会触发该调用。"""
+        try:
+            run = cancel_agent_run(owner=_authenticated_owner(request), run_id=run_id)
+        except AgentRun.DoesNotExist as exc:
+            raise Http404 from exc
+        if _is_htmx(request):
+            return _render_run_fragment_response(request, run)
+        return JsonResponse({"run_id": str(run.id), "status": run.status})
+
+
+class AgentSessionRunsView(LoginRequiredMixin, View):
+    def get(self, request: HttpRequest, session_key: str) -> HttpResponse:
+        """恢复会话的最近 Run，客户端可用协议回放补齐消息内容。"""
+        session = get_object_or_404(
+            AgentSession, session_key=session_key, owner=request.user
+        )
+        try:
+            limit = _parse_limit(request)
+        except ValueError as exc:
+            return JsonResponse({"error": str(exc)}, status=400)
+        if limit is not None and limit > 100:
+            return JsonResponse({"error": "limit must be at most 100"}, status=400)
+        runs = list(
+            session.runs.filter(owner_id=_authenticated_owner(request).pk).order_by(
+                "-created_at",
+                "-id",
+            )[: 50 if limit is None else limit]
+        )
+        return JsonResponse(
+            {
+                "runs": [
+                    {
+                        "run_id": str(run.id),
+                        "status": run.status,
+                        "input": run.input_payload,
+                    }
+                    for run in reversed(runs)
+                ]
+            }
+        )
 
 
 class AgentRunEventsView(LoginRequiredMixin, View):
@@ -246,7 +370,17 @@ def _is_htmx(request: HttpRequest) -> bool:
 
 def _render_run_fragment_response(request: HttpRequest, run: AgentRun) -> HttpResponse:
     template_name = "agentic_django/partials/run_fragment.html"
-    context = {"run": run}
+    context: dict[str, object] = {"run": run}
+    if run.status == AgentRun.Status.WAITING_APPROVAL:
+        try:
+            context["approval_batch"] = get_run_approvals(
+                owner=_authenticated_owner(request),
+                run_id=run.id,
+            )
+        except RunStateConflict:
+            run.refresh_from_db()
+        except AgentRun.DoesNotExist as exc:
+            raise Http404 from exc
     response: HttpResponse
     if _is_htmx(request) and run.status in TERMINAL_RUN_STATUSES:
         response = HttpResponseStopPolling(

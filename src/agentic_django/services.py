@@ -16,7 +16,7 @@ if TYPE_CHECKING:
     from django.contrib.auth.base_user import AbstractBaseUser
 
 from agents import Agent, RunContextWrapper, RunState, Runner
-from agents.items import TResponseInputItem
+from agents.items import TResponseInputItem, ToolApprovalItem
 from agents.memory.session import Session
 from agents.result import RunResult, RunResultStreaming
 from agents.stream_events import (
@@ -82,6 +82,10 @@ class RunStateConflict(ValueError):
     """Run 已改变，调用方需要读取最新的状态或审批批次。"""
 
 
+class InvalidApprovalDecisions(ValueError):
+    """审批批次中的调用没有得到完整的布尔决定。"""
+
+
 class RunExecutionTimeout(TimeoutError):
     """SDK 执行切片超过宿主配置的时限。"""
 
@@ -103,6 +107,41 @@ class ApprovalBatch:
 
     id: uuid.UUID
     items: tuple[PendingApproval, ...]
+
+    def public_data(self) -> JsonObject:
+        """保留重播所需的调用标识和展示信息，不返回 SDK 快照。"""
+        return {
+            "batch_id": str(self.id),
+            "items": [
+                {
+                    "index": item.index,
+                    "call_id": item.call_id,
+                    "agent_name": item.agent_name,
+                    "tool_name": item.tool_name,
+                    "arguments": item.arguments,
+                }
+                for item in self.items
+            ],
+        }
+
+
+def _describe_approvals(
+    batch_id: uuid.UUID, items: list[ToolApprovalItem]
+) -> ApprovalBatch:
+    """将 SDK 调用按批次原始顺序映射到审批表单及重播事件。"""
+    return ApprovalBatch(
+        batch_id,
+        tuple(
+            PendingApproval(
+                index,
+                item.call_id,
+                item.agent.name,
+                item.qualified_name,
+                item.arguments,
+            )
+            for index, item in enumerate(items)
+        ),
+    )
 
 
 class _SubmissionState(local):
@@ -317,11 +356,12 @@ def execute_run(run_id: str, *, queue_token: str | None = None) -> None:
         else:
 
             async def _run() -> RunResult:
+                input = await _runner_input(run, agent, context)
                 return await Runner.run(
                     agent,
-                    await _runner_input(run, agent, context),
+                    input,
                     session=session,
-                    context=context,
+                    context=None if isinstance(input, RunState) else context,
                     **run_options,
                 )
 
@@ -329,12 +369,14 @@ def execute_run(run_id: str, *, queue_token: str | None = None) -> None:
         if result.interruptions:
             if not isinstance(result, (RunResult, RunResultStreaming)):
                 raise ValueError("Tool approval requires an SDK result with RunState")
+            batch = _describe_approvals(uuid.uuid4(), result.interruptions)
             if not transition_run(
                 run,
                 Status.RUNNING,
                 Status.WAITING_APPROVAL,
                 run_state=result.to_state().to_string(),
-                approval_batch=uuid.uuid4(),
+                approval_batch=batch.id,
+                event_data={"approval_batch": batch.public_data()},
                 task_id="",
                 lease_token=None,
                 lease_expires_at=None,
@@ -449,19 +491,7 @@ def get_run_approvals(
     state = run_async(
         _restore_state, run, get_agent(run.agent_key), _build_context(run)
     )
-    return ApprovalBatch(
-        run.approval_batch,
-        tuple(
-            PendingApproval(
-                index,
-                item.call_id,
-                item.agent.name,
-                item.qualified_name,
-                item.arguments,
-            )
-            for index, item in enumerate(state.get_interruptions())
-        ),
-    )
+    return _describe_approvals(run.approval_batch, state.get_interruptions())
 
 
 def resolve_run_approvals(
@@ -487,7 +517,9 @@ def resolve_run_approvals(
             for index, value in decisions.items()
         )
     ):
-        raise ValueError("Supply one boolean decision for each approval in the batch")
+        raise InvalidApprovalDecisions(
+            "Supply one boolean decision for each approval in the batch"
+        )
     for index, item in enumerate(items):
         if decisions[index]:
             state.approve(item)
@@ -499,6 +531,12 @@ def resolve_run_approvals(
             Status.WAITING_APPROVAL,
             Status.PENDING,
             run_state=state.to_string(),
+            event_data={
+                "approval_decision": {
+                    "batch_id": str(batch_id),
+                    "decisions": [decisions[index] for index in range(len(items))],
+                },
+            },
         ):
             raise RunStateConflict("The approval batch has changed")
         enqueue_agent_run(str(run.pk))
@@ -656,6 +694,7 @@ async def _restore_state(
     run: AgentRun, agent: Agent[object], context: object
 ) -> RunState[object, Agent[object]]:
     """SDK 重建 Agent 及审批记录，宿主的 Context Factory 重建应用上下文。"""
+    # Runner must reuse this wrapper on resume to retain approvals and usage.
     return await RunState.from_string(
         agent,
         run.run_state,
@@ -736,11 +775,12 @@ def _run_with_events(
 
     async def _consume() -> RunResultStreaming:
         nonlocal stream
+        input = await _runner_input(run, agent, context)
         result = Runner.run_streamed(
             agent,
-            await _runner_input(run, agent, context),
+            input,
             session=session,
-            context=context,
+            context=None if isinstance(input, RunState) else context,
             **run_options,
         )
         stream = result

@@ -1,0 +1,36 @@
+:root {
+  color-scheme: dark;
+  --background: #0f172a;
+  --panel: #172339;
+  --border: #566782;
+  --text: #f3f7fd;
+  --muted: #b6c4d9;
+  --action: #9ce7bd;
+  font: 1rem/1.55 system-ui, sans-serif;
+  background: var(--background);
+  color: var(--text);
+}
+
+* { box-sizing: border-box; }
+.layout { width: min(48rem, 100% - 2rem); margin: 2rem auto; }
+h1 { margin: 0 0 .75rem; font-size: clamp(1.75rem, 5vw, 2.7rem); line-height: 1.1; }
+nav { display: flex; gap: 1rem; flex-wrap: wrap; }
+a { display: inline-flex; align-items: center; min-height: 44px; color: var(--muted); }
+a[aria-current] { color: var(--action); font-weight: 700; }
+.hint { color: var(--muted); }
+.transcript { display: grid; gap: .75rem; margin: 1.5rem 0; }
+.panel, .composer { border: 1px solid var(--border); border-radius: .8rem; background: var(--panel); padding: 1rem; }
+.panel p { white-space: pre-wrap; overflow-wrap: anywhere; }
+.question { color: var(--action); }
+.composer { display: grid; gap: .5rem; }
+input:not([type=radio]), textarea { padding: .65rem; background: var(--background); color: var(--text); border: 1px solid var(--border); border-radius: .4rem; font: inherit; max-width: 100%; }
+button { min-height: 44px; padding: 0 .9rem; border: 0; border-radius: .4rem; background: var(--action); color: var(--background); font: inherit; font-weight: 650; justify-self: start; cursor: pointer; }
+button:disabled { opacity: .5; cursor: default; }
+button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px solid var(--action); outline-offset: 3px; }
+fieldset { border: 1px solid var(--border); margin: .75rem 0; }
+fieldset label { display: inline-flex; align-items: center; min-height: 44px; margin-right: 1.25rem; gap: .35rem; }
+pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; }
+.agent-run form { margin-top: .75rem; }
+.login label { display: block; }
+.card { margin-top: .5rem; padding: .7rem; border-inline-start: 3px solid var(--action); background: var(--background); }

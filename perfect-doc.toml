@@ -3,6 +3,7 @@ include = ["**/*.md"]
 exclude = [
     "**/.git/**", "**/.venv/**", "**/.pdm-build/**", "**/.mypy_cache/**",
     "**/.pytest_cache/**", "**/dist/**", "**/node_modules/**",
+    "**/test-results/**", "**/playwright-report/**",
 ]
 
 [markdown]

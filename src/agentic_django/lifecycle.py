@@ -13,7 +13,7 @@ from django.utils import timezone
 
 from agentic_django.models import AgentEvent, AgentRun
 from agentic_django.signals import agent_run_event, agent_run_status_changed
-from agentic_django.types import JsonValue
+from agentic_django.types import JsonObject, JsonValue
 
 Status = AgentRun.Status
 EXECUTING_STATUSES = (Status.RUNNING, Status.CANCELLING)
@@ -62,6 +62,8 @@ def transition_run(
     run: AgentRun,
     previous: Status,
     status: Status,
+    *,
+    event_data: JsonObject | None = None,
     **fields: Unpack[TransitionFields],
 ) -> bool:
     """仅当状态、审批批次与执行所有权仍匹配时写入。"""
@@ -78,18 +80,23 @@ def transition_run(
         if not changed:
             return False
         run.refresh_from_db()
-        record_status(run, previous)
+        record_status(run, previous, event_data=event_data)
     return True
 
 
-def record_status(run: AgentRun, previous: Status | None) -> None:
+def record_status(
+    run: AgentRun,
+    previous: Status | None,
+    *,
+    event_data: JsonObject | None = None,
+) -> None:
     """在调用者写入 Run 的事务中追加事件，提交后再发送通知。"""
     status = run.status
     event = AgentEvent.objects.create(
         run=run,
         sequence=allocate_event_sequence(run),
         event_type="run_status_changed",
-        payload={"previous_status": previous, "status": status},
+        payload={**(event_data or {}), "previous_status": previous, "status": status},
     )
 
     def notify() -> None:

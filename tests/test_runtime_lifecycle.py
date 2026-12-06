@@ -8,10 +8,11 @@ from threading import Barrier, Event
 from uuid import UUID
 
 import pytest
-from agents import Agent, Model, RunConfig, Usage, function_tool
+from agents import Agent, Model, RunConfig, RunContextWrapper, Usage, function_tool
 from agents.items import ModelResponse, TResponseOutputItem, TResponseStreamEvent
 from asgiref.sync import sync_to_async
 from django.contrib.auth.models import User
+from django.contrib.auth.base_user import AbstractBaseUser
 from django.db import connection, connections, transaction
 from django.test import override_settings
 from openai.types.responses import (
@@ -23,6 +24,7 @@ from openai.types.responses import (
 )
 
 from agentic_django.models import AgentRun, AgentRunLock, AgentSession
+from agentic_django.types import JsonObject
 from agentic_django.services import (
     RunStateConflict,
     _reserve_run_slot,
@@ -96,18 +98,29 @@ def _message() -> ResponseOutputMessage:
     )
 
 
+def _resume_context(
+    *, run: AgentRun, metadata: JsonObject, owner: AbstractBaseUser
+) -> dict[str, str]:
+    return {"owner": str(owner.pk)}
+
+
 @pytest.mark.django_db(transaction=True)
 @pytest.mark.parametrize("events", [False, True])
+@pytest.mark.parametrize(
+    "context_factory", [None, "tests.test_runtime_lifecycle._resume_context"]
+)
 def test_approval_after_handoff_resumes_same_run_over_multiple_batches(
     user: User,
     monkeypatch: pytest.MonkeyPatch,
     events: bool,
+    context_factory: str | None,
 ) -> None:
     executed: list[int] = []
 
     @function_tool(needs_approval=True)
-    async def record(value: int) -> str:
+    async def record(context: RunContextWrapper[object], value: int) -> str:
         """记录获批工具实际执行的参数。"""
+        assert context.context == ({"owner": str(user.pk)} if context_factory else None)
         executed.append(value)
         return str(value)
 
@@ -135,6 +148,7 @@ def test_approval_after_handoff_resumes_same_run_over_multiple_batches(
         AGENTIC_DJANGO_DEFAULT_RUN_OPTIONS=_MODEL_OPTIONS,
         AGENTIC_DJANGO_ENABLE_EVENTS=events,
         AGENTIC_DJANGO_CONCURRENCY_LIMIT=1,
+        AGENTIC_DJANGO_CONTEXT_FACTORY=context_factory,
         TASKS={"default": {"BACKEND": "django_tasks.backends.dummy.DummyBackend"}},
     ):
         run = submit_agent_run(

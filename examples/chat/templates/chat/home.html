@@ -1,0 +1,43 @@
+{% load static %}
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Django Agent Runtime</title>
+    <link rel="stylesheet" href="{% static 'chat/example.css' %}">
+  </head>
+  <body>
+    <main class="layout">
+      <header>
+        <h1>Django Agent Runtime</h1>
+        <nav aria-label="Clients">
+          <a href="?thread={{ thread }}" {% if mode == 'assistant' %}aria-current="page"{% endif %}>assistant-ui</a>
+          <a href="?mode=htmx&amp;thread={{ thread }}" {% if mode == 'htmx' %}aria-current="page"{% endif %}>HTMX</a>
+        </nav>
+      </header>
+      <p class="hint">Try <code>upper hello</code> to request tool approval or <code>slow hello</code> to try cancellation.</p>
+      {% if mode == 'htmx' %}
+        <section aria-label="Conversation" class="transcript">
+          {% for previous in older %}
+            <article class="panel"><p>{{ previous.input_payload }}</p><p>{{ previous.final_output|default_if_none:"" }}</p></article>
+          {% endfor %}
+          <div id="current-turn">
+            {% if recent %}{% include 'chat/turn.html' with run=recent %}{% endif %}
+          </div>
+        </section>
+        <form method="post" hx-post="{% url 'example-turn' %}" hx-target="#current-turn" class="composer">
+          {% csrf_token %}
+          <input type="hidden" name="session_key" value="{{ thread }}">
+          <label for="htmx-message">Message</label>
+          <textarea id="htmx-message" name="input" rows="2" required></textarea>
+          <button type="submit">Send</button>
+        </form>
+        <script defer src="{% static 'chat/bundles/htmx.js' %}"></script>
+      {% else %}
+        <div id="chat" data-thread="{{ thread }}" data-csrf="{{ csrf_token }}"></div>
+        <script defer src="{% static 'chat/bundles/react.js' %}"></script>
+      {% endif %}
+    </main>
+  </body>
+</html>

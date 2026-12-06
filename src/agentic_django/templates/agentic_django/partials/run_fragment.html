@@ -5,7 +5,7 @@
   class="agent-run"
   data-run-id="{{ run.id }}"
   data-status="{{ run.status }}"
-  {% if run.status == "pending" or run.status == "running" or run.status == "cancelling" or run.status == "waiting_approval" %}
+  {% if run.status == "pending" or run.status == "running" or run.status == "cancelling" or run.status == "waiting_approval" and not approval_batch %}
     hx-get="{% url 'agents:run-fragment' run.id %}"
     hx-trigger="load delay:1s, every 2s"
     hx-target="#run-container-{{ run.id }}"
@@ -13,6 +13,31 @@
   {% endif %}
 >
   {% partial "run_status" %}
+  {% if approval_batch %}
+    <form method="post" action="{% url 'agents:run-approvals' run.id %}"
+          hx-post="{% url 'agents:run-approvals' run.id %}"
+          hx-target="closest .agent-run" hx-swap="outerHTML">
+      {% csrf_token %}
+      <input type="hidden" name="batch_id" value="{{ approval_batch.id }}">
+      {% for item in approval_batch.items %}
+        <fieldset>
+          <legend>{{ item.tool_name|default:"Tool" }}</legend>
+          {% if item.arguments %}<pre>{{ item.arguments }}</pre>{% endif %}
+          <label><input type="radio" name="decision-{{ item.index }}" value="yes" required> Approve</label>
+          <label><input type="radio" name="decision-{{ item.index }}" value="no" required> Reject</label>
+        </fieldset>
+      {% endfor %}
+      <button type="submit">Submit decisions</button>
+    </form>
+  {% endif %}
+  {% if run.status == "pending" or run.status == "running" or run.status == "waiting_approval" %}
+    <form method="post" action="{% url 'agents:run-cancel' run.id %}"
+          hx-post="{% url 'agents:run-cancel' run.id %}"
+          hx-target="closest .agent-run" hx-swap="outerHTML">
+      {% csrf_token %}
+      <button type="submit">Cancel run</button>
+    </form>
+  {% endif %}
 </div>
 
 {% partialdef "run_status" %}

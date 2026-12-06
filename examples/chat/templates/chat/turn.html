@@ -1,0 +1,6 @@
+<article class="panel" hx-ext="sse" sse-connect="{% url 'agents:run-stream' run.id %}" sse-close="run_end">
+  <p class="question">{{ run.input_payload }}</p>
+  <p data-text-preview{% if run.final_output is not None %} data-final-text{% endif %} sse-swap="text_delta_batch, message_output_created" aria-live="polite">{{ run.final_output|default_if_none:"" }}</p>
+  <div data-tool-preview sse-swap="tool_called, tool_output, custom_data"></div>
+  <div hx-trigger="load, sse:run_status_changed" hx-get="{% url 'agents:run-fragment' run.id %}"></div>
+</article>

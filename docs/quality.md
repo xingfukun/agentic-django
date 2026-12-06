@@ -17,6 +17,9 @@ local knowledge.
   tests/test_runtime_lifecycle.py tests/test_runtime_migration.py`. Django
   uses a separate test database and needs permission to create it. Any local
   or hosted test PostgreSQL server can be used.
+- Browser integration: follow the [example verification instructions](../examples/chat/README.md#browser-verification).
+  Playwright drives assistant-ui, AI SDK and HTMX through a real Django ASGI
+  process and an RQ worker. It accepts a local or CI-provided Redis URL.
 
 `pdm run check` is the canonical before-commit validation command. It runs lint
 first, then strict Mypy, the offline documentation check, and the full pytest suite.
@@ -72,8 +75,9 @@ static documentation; template rendering remains covered by pytest.
 ## Test Expectations
 
 - Keep tests in `tests/` with `test_*.py` modules.
-- Keep the suite offline and deterministic. Mock SDK/network behavior instead
-  of making real API calls.
+- Keep the suite offline and deterministic. Run the real SDK with an offline
+  provider for execution tests. Use doubles for cases that only exercise a
+  particular API or failure boundary.
 - Keep isolated subprocess scenarios in `tests/scenarios/` as normal Python
   modules. Launch them with `python -m` so Django setup remains isolated and
   the scenario code remains covered by lint.
@@ -106,6 +110,7 @@ static documentation; template rendering remains covered by pytest.
 - The same job runs the RQ integration against a Redis service.
 - The stream suite exercises both database-buffered text and Redis-backed text
   using the same temporary Redis service.
+- The frontend job builds the example and runs Playwright against Chromium.
 - [Python publishing workflow](../.github/workflows/python-publish.yml) builds
   with PDM and publishes through PyPI trusted publishing on release publication.
 - [Draft release workflow](../.github/workflows/create-draft-release.yml) drafts
