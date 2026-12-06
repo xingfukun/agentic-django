@@ -33,8 +33,9 @@ from agentic_django.lifecycle import (
     EXECUTING_STATUSES,
     SESSION_HOLDER,
     Status,
+    TERMINAL_STATUSES,
     TransitionFields,
-    next_event_sequence,
+    allocate_event_sequence,
     notify_event,
     record_status,
     transition_run,
@@ -51,6 +52,7 @@ from agentic_django.signals import (
 )
 from agentic_django.types import (
     JsonObject,
+    JsonValue,
     RunOptions,
     json_value,
     run_input,
@@ -655,6 +657,39 @@ async def _restore_state(
     )
 
 
+def publish_run_data(
+    *,
+    owner: AbstractBaseUser,
+    run_id: uuid.UUID | str,
+    name: str,
+    data: JsonValue,
+) -> AgentEvent:
+    """向归属该用户的活跃 Run 追加持久化自定义数据。"""
+    payload = json_value({"name": name, "data": data})
+    with transaction.atomic():
+        runs = AgentRun.objects.filter(
+            pk=run_id,
+            owner_id=owner.pk,
+            session__owner_id=owner.pk,
+        )
+        if not runs.update(id=F("id")):
+            raise AgentRun.DoesNotExist
+        run = runs.get()
+        if run.status in TERMINAL_STATUSES:
+            raise RunStateConflict("The run is already terminal")
+        event = AgentEvent.objects.create(
+            run=run,
+            sequence=allocate_event_sequence(run),
+            event_type="custom_data",
+            payload=payload,
+        )
+        transaction.on_commit(lambda: notify_event(run, event), robust=True)
+    return event
+
+
+apublish_run_data = sync_to_async(publish_run_data, thread_sensitive=True)
+
+
 def _format_error(exc: Exception) -> str:
     if isinstance(exc, RunExecutionTimeout):
         return str(exc)
@@ -690,7 +725,7 @@ def _run_with_events(
     run_options: RunOptions,
 ) -> RunResultStreaming:
     event_serializer = _get_event_serializer()
-    starting_sequence = next_event_sequence(run)
+    starting_sequence = run.last_event_sequence + 1
     stream: RunResultStreaming | None = None
 
     async def _consume() -> RunResultStreaming:
@@ -787,7 +822,7 @@ def _persist_event(run: AgentRun, event: AgentEvent) -> None:
             raise _RunLeaseLost(
                 "The worker lease was revoked before an event could be stored."
             )
-        event.sequence = max(event.sequence, next_event_sequence(run))
+        event.sequence = allocate_event_sequence(run, minimum=event.sequence)
         event.save()
     notify_event(run, event)
 

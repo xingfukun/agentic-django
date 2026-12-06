@@ -8,6 +8,7 @@ from django.db import connection
 from django.db.migrations.executor import MigrationExecutor
 
 from agentic_django.models import AgentRun
+from agentic_django.services import publish_run_data
 
 
 @pytest.mark.django_db(transaction=True)
@@ -77,5 +78,41 @@ def test_downgrade_clears_tagged_deliveries_and_retains_pending_runs(
         old_run = apps.get_model("agentic_django", "AgentRun").objects.get(pk=run.pk)
         assert old_run.status == "pending" and old_run.task_id == ""
         assert old_run.input_payload == "persist this"
+    finally:
+        MigrationExecutor(connection).migrate(after)
+
+
+@pytest.mark.django_db(transaction=True)
+def test_migration_backfills_the_cursor_from_the_latest_retained_event(
+    user: User,
+) -> None:
+    """旧记录即使从非零序号开始，升级和清理后也不复用游标。"""
+    before = [("agentic_django", "0005_worker_delivery_leases")]
+    after = MigrationExecutor(connection).loader.graph.leaf_nodes("agentic_django")
+    try:
+        executor = MigrationExecutor(connection)
+        executor.migrate(before)
+        apps = executor.loader.project_state(before).apps
+        session = apps.get_model("agentic_django", "AgentSession").objects.create(
+            session_key="cursor-migration",
+            owner_id=user.id,
+        )
+        old_run = apps.get_model("agentic_django", "AgentRun").objects.create(
+            session_id=session.pk,
+            owner_id=user.id,
+            input_payload="input",
+        )
+        apps.get_model("agentic_django", "AgentEvent").objects.create(
+            run_id=old_run.pk,
+            event_type="tool_called",
+            sequence=7,
+            payload={},
+        )
+        MigrationExecutor(connection).migrate(after)
+        current = AgentRun.objects.get(pk=old_run.pk)
+        assert current.last_event_sequence == 7
+        current.events.all().delete()
+        event = publish_run_data(owner=user, run_id=current.pk, name="after", data={})
+        assert event.sequence == 8
     finally:
         MigrationExecutor(connection).migrate(after)

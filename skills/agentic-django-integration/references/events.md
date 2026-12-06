@@ -1,5 +1,8 @@
 # Event Streaming
 
+Use the [native SSE endpoint](../../../docs/native-stream.md) for cursor-based
+live delivery of persisted events. The JSON endpoint remains available for polling.
+
 ## Enable events
 
 ```python

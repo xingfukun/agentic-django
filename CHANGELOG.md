@@ -13,6 +13,8 @@
 - Recover missing and duplicate task deliveries with database-backed
   reservations and worker leases. Isolate expired executions until cleanup or
   operator release. Verify recovery with real Redis and RQ worker processes.
+- Add native SSE for durable run events with replay, heartbeat and retention
+  gaps. Add owner-scoped custom data publishing for active Runs.
 
 Earlier releases are documented in the
 [upstream release history](https://github.com/btfranklin/agentic-django/releases).

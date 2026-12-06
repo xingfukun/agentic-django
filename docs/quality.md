@@ -101,7 +101,8 @@ static documentation; template rendering remains covered by pytest.
   and tests on Python 3.12, 3.13, and 3.14.
 - The same workflow runs the offline documentation check in a separate job.
 - The PostgreSQL job exercises approvals, concurrent decisions, cancellation,
-  session exclusivity and migration against a PostgreSQL service.
+  session exclusivity, cross-process SSE delivery, and migration against a
+  PostgreSQL service.
 - The same job runs the RQ integration against a Redis service.
 - [Python publishing workflow](../.github/workflows/python-publish.yml) builds
   with PDM and publishes through PyPI trusted publishing on release publication.

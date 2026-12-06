@@ -3,6 +3,7 @@ from __future__ import annotations
 from django.urls import path
 
 from agentic_django import views
+from agentic_django.streaming import AgentRunStreamView
 
 app_name = "agents"
 
@@ -19,6 +20,7 @@ urlpatterns = [
         views.AgentRunEventsView.as_view(),
         name="run-events",
     ),
+    path("runs/<uuid:run_id>/stream/", AgentRunStreamView.as_view(), name="run-stream"),
     path(
         "sessions/<slug:session_key>/items/",
         views.AgentSessionItemsView.as_view(),

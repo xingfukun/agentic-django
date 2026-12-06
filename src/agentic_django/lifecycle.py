@@ -87,7 +87,7 @@ def record_status(run: AgentRun, previous: Status | None) -> None:
     status = run.status
     event = AgentEvent.objects.create(
         run=run,
-        sequence=next_event_sequence(run),
+        sequence=allocate_event_sequence(run),
         event_type="run_status_changed",
         payload={"previous_status": previous, "status": status},
     )
@@ -112,14 +112,17 @@ def record_status(run: AgentRun, previous: Status | None) -> None:
     transaction.on_commit(notify, robust=True)
 
 
-def next_event_sequence(run: AgentRun) -> int:
-    """在持有 Run 写锁的事务中取得下一个事件游标。"""
+def allocate_event_sequence(run: AgentRun, *, minimum: int = 1) -> int:
+    """在写锁事务中分配游标。回收旧事件也不会复用已分配的值。"""
+    runs = AgentRun.objects.filter(pk=run.pk)
+    cursor = runs.values_list("last_event_sequence", flat=True).get()
     last_sequence = run.events.aggregate(last=Max("sequence"))["last"]
-    if last_sequence is None:
-        return 1
-    if not isinstance(last_sequence, int):
+    if last_sequence is not None and not isinstance(last_sequence, int):
         raise TypeError("Event sequence must be an integer")
-    return last_sequence + 1
+    sequence = max(cursor + 1, (last_sequence or 0) + 1, minimum)
+    runs.update(last_event_sequence=sequence)
+    run.last_event_sequence = sequence
+    return sequence
 
 
 def notify_event(run: AgentRun, event: AgentEvent) -> None:

@@ -350,6 +350,9 @@ cancellation, and execution deadlines.
 
 ## Event streaming (optional)
 
+Use [native SSE](docs/native-stream.md) to read ordered run events, including
+replay after a disconnected client resumes.
+
 When `AGENTIC_DJANGO_ENABLE_EVENTS = True`, each agent run persists semantic events
 (tool calls, tool outputs, message items). Poll for events with:
 

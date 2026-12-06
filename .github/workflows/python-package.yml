@@ -68,13 +68,14 @@ jobs:
                   python-version: "3.14"
             - uses: pdm-project/setup-pdm@v4
             - run: pdm install --frozen-lockfile --group dev --group postgres --group rq
-            - name: Test runtime lifecycle and migrations against PostgreSQL
+            - name: Test runtime, streaming, and migrations against PostgreSQL
               env:
                   PGPORT: ${{ job.services.postgres.ports[5432] }}
                   PGPASSWORD: runtime_test
               run: >-
                   pdm run pytest --ds=tests.postgres_settings
                   tests/test_runtime_lifecycle.py tests/test_runtime_migration.py
+                  tests/test_native_stream.py
             - name: Test real RQ worker recovery against Redis
               env:
                   AGENTIC_DJANGO_TEST_REDIS_URL: redis://127.0.0.1:${{ job.services.redis.ports[6379] }}/0

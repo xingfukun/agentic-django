@@ -2,7 +2,7 @@
 
 Agentic Django is a reusable Django 6 app that persists OpenAI Agents SDK
 sessions, dispatches agent runs through Django tasks, and exposes owner-scoped
-JSON and HTMX polling endpoints.
+JSON and HTMX polling endpoints and native SSE for durable events.
 
 ## Package Surface
 
@@ -233,7 +233,7 @@ are also read-only, so edits cannot change the identity used by an active worker
 
 ## Current Limits
 
-- The package uses polling; it does not ship SSE or WebSocket push.
+- JSON polling and [native SSE](native-stream.md) expose the durable event timeline.
 - The default session backend is database-backed. Alternative backends must
   satisfy the Agents SDK session protocol and preserve owner scoping.
 - Celery is not part of the package contract. Use Django tasks and configure an

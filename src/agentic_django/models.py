@@ -124,6 +124,7 @@ class AgentRun(models.Model):
     lease_expires_at = models.DateTimeField(null=True, editable=False)
     run_state = models.TextField(blank=True, default="", editable=False)
     approval_batch = models.UUIDField(null=True, editable=False)
+    last_event_sequence = models.PositiveBigIntegerField(default=0, editable=False)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 

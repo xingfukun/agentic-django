@@ -1,0 +1,20 @@
+# ADR 0003. Ordered run events and replay
+
+Allocate event sequence numbers under the Run's database write lock. The run
+stores the highest assigned number independently of event retention. Existing
+deployments start their counters from their retained event history.
+
+Keep the polling endpoint and persist domain events, such as run state, tool
+calls, tool results, agent changes, and host custom data, as `AgentEvent` rows.
+Expose SSE as an HTTP adapter over the same records. Any process with access
+to the database can serve a replay; a writer and reader need no shared Python
+objects. Authentication and owner scoping apply to every replay batch.
+
+Use per-run decimal cursors and honor the browser's `Last-Event-ID` on reconnection.
+Emit a range when retention makes records unavailable. A client can rebuild
+its display from run status and session history. End the stream after a terminal
+run and send heartbeat comments while it has no fresh records.
+
+Keep provider token deltas out of the semantic event table. Live buffering can
+reuse the same sequence space in bounded batches, with its own retention and
+explicit gaps. External frontend protocols can map these events separately.
