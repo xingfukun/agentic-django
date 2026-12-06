@@ -11,7 +11,7 @@ from django.utils import timezone
 
 from agentic_django.conf import get_settings, normalize_cleanup_policy
 from agentic_django.lifecycle import SESSION_HOLDER, TERMINAL_STATUSES
-from agentic_django.models import AgentEvent, AgentRun, AgentSession
+from agentic_django.models import AgentEvent, AgentRun, AgentSession, AgentTextBatch
 from agentic_django.types import CleanupPolicy
 
 M = TypeVar("M", bound=Model)
@@ -47,12 +47,6 @@ class Command(BaseCommand):
         policy = normalize_cleanup_policy(get_settings().cleanup_policy)
         policy = self._apply_overrides(policy, options)
 
-        if not any(
-            key in policy for key in ("events_days", "runs_days", "sessions_days")
-        ):
-            self.stdout.write("No cleanup policy configured; nothing to do.")
-            return
-
         batch_size = policy.get("batch_size", DEFAULT_BATCH_SIZE)
         if batch_size < 1:
             raise CommandError("batch_size must be >= 1")
@@ -61,6 +55,21 @@ class Command(BaseCommand):
         prefix = "Would delete" if dry_run else "Deleted"
 
         now = timezone.now()
+
+        expired_batches = self._delete_queryset(
+            AgentTextBatch.objects.filter(expires_at__lte=now),
+            batch_size,
+            dry_run,
+        )
+        if expired_batches:
+            self.stdout.write(f"{prefix} {expired_batches} expired text batches.")
+
+        if not any(
+            key in policy for key in ("events_days", "runs_days", "sessions_days")
+        ):
+            if not expired_batches:
+                self.stdout.write("No cleanup policy configured; nothing to do.")
+            return
 
         if "events_days" in policy:
             cutoff = now - timedelta(days=policy["events_days"])

@@ -19,13 +19,18 @@ from agents import Agent, RunContextWrapper, RunState, Runner
 from agents.items import TResponseInputItem
 from agents.memory.session import Session
 from agents.result import RunResult, RunResultStreaming
-from agents.stream_events import RunItemStreamEvent, StreamEvent
+from agents.stream_events import (
+    RawResponsesStreamEvent,
+    RunItemStreamEvent,
+    StreamEvent,
+)
 from asgiref.sync import sync_to_async
 from django.conf import settings as django_settings
 from django.db import connection, transaction
 from django.db.models import Exists, F, OuterRef, Q
 from django.utils import timezone
 from django.utils.module_loading import import_string
+from openai.types.responses import ResponseTextDeltaEvent
 
 from agentic_django.async_bridge import run_async
 from agentic_django.conf import get_concurrency_limit, get_settings
@@ -40,6 +45,7 @@ from agentic_django.lifecycle import (
     record_status,
     transition_run,
 )
+from agentic_django.live_events import TextDeltaBuffer
 from agentic_django.models import AgentEvent, AgentRun, AgentRunLock, AgentSession
 from agentic_django.registry import get_agent
 from agentic_django.serializers import EventSerializer, Serializer
@@ -765,11 +771,18 @@ async def _consume_stream_events(
 ) -> None:
     sequence = starting_sequence
     events = result.stream_events()
+    text = TextDeltaBuffer(run)
     try:
         async for event in events:
+            if isinstance(event, RawResponsesStreamEvent) and isinstance(
+                event.data,
+                ResponseTextDeltaEvent,
+            ):
+                await text.add(event.data)
             payload = _serialize_event(event_serializer, event)
             if payload is None:
                 continue
+            await text.flush()
             stored_event = AgentEvent(
                 run=run,
                 sequence=sequence,
@@ -781,6 +794,7 @@ async def _consume_stream_events(
                 stored_event,
             )
             sequence += 1
+        await text.flush()
         task = result.run_loop_task
         if task is not None and task.cancelled():
             raise RuntimeError("The agent stream was cancelled before completion.")
@@ -806,6 +820,7 @@ async def _consume_stream_events(
                 and result.run_loop_task is not None
             ):
                 await asyncio.gather(result.run_loop_task, return_exceptions=True)
+            await text.flush()
             result.release_agents()
         raise
 

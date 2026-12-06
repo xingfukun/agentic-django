@@ -16,11 +16,13 @@ from django.core.handlers.asgi import ASGIRequest
 from django.http import HttpRequest, HttpResponse, JsonResponse, StreamingHttpResponse
 from django.http.response import HttpResponseBase
 from django.shortcuts import get_object_or_404
+from django.utils import timezone
 from django.views import View
 
 from agentic_django.lifecycle import TERMINAL_STATUSES
-from agentic_django.models import AgentRun
-from agentic_django.types import JsonObject
+from agentic_django.live_events import read_text_batch
+from agentic_django.models import AgentEvent, AgentRun, AgentTextBatch
+from agentic_django.types import JsonObject, JsonValue
 
 _PAGE_SIZE = 100
 _POLL_SECONDS = 0.25
@@ -58,23 +60,41 @@ class _RunStream:
             return [], True
 
         frames: list[str] = []
-        events = list(
+        items: list[AgentEvent | AgentTextBatch] = list(
             run.events.filter(
                 sequence__gt=self.after,
                 sequence__lte=run.last_event_sequence,
             ).order_by("sequence")[:_PAGE_SIZE]
         )
+        items.extend(
+            run.text_batches.filter(
+                sequence__gt=self.after,
+                sequence__lte=run.last_event_sequence,
+                expires_at__gt=timezone.now(),
+            ).order_by("sequence")[:_PAGE_SIZE]
+        )
+        events = sorted(items, key=lambda event: event.sequence)[:_PAGE_SIZE]
         for event in events:
+            payload: JsonValue
+            if isinstance(event, AgentTextBatch):
+                payload = read_text_batch(event)
+                if payload is None:
+                    self._gap(frames, event.sequence)
+                    continue
+                event_type = "text_delta_batch"
+            else:
+                payload = event.payload
+                event_type = event.event_type
             self._gap(frames, event.sequence - 1)
             self.after = event.sequence
             frames.append(
                 _frame(
                     event.sequence,
-                    event.event_type,
+                    event_type,
                     {
                         "sequence": event.sequence,
-                        "event_type": event.event_type,
-                        "payload": event.payload,
+                        "event_type": event_type,
+                        "payload": payload,
                         "created_at": event.created_at.isoformat(),
                     },
                 )

@@ -3,27 +3,121 @@ from __future__ import annotations
 import os
 import subprocess
 import sys
+import asyncio
 from collections.abc import AsyncIterator
 
 import pytest
+from agents import Agent, RunConfig
+from agents.items import TResponseStreamEvent
 from asgiref.sync import async_to_sync, sync_to_async
 from django.contrib.auth.models import User
+from django.core.cache import caches
+from django.core.management import call_command
 from django.db import connection
 from django.http import StreamingHttpResponse
-from django.test import AsyncClient, Client
+from django.test import AsyncClient, Client, override_settings
+from django.utils import timezone
+from openai.types.responses import ResponseTextDeltaEvent
 
-from agentic_django.models import AgentRun, AgentSession
+from agentic_django.models import AgentRun, AgentSession, AgentTextBatch
 from agentic_django.services import (
     apublish_run_data,
     cancel_agent_run,
+    execute_run,
     publish_run_data,
 )
+from tests.test_runtime_lifecycle import ScriptedModel, _message
 
 
 def _stream(response: object) -> StreamingHttpResponse:
     """Django 测试客户端保留真正的流式响应对象。"""
     assert isinstance(response, StreamingHttpResponse)
     return response
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("redis", [False, True])
+def test_sdk_text_is_batched_live_and_expires_independently(
+    client: Client,
+    user: User,
+    monkeypatch: pytest.MonkeyPatch,
+    redis: bool,
+) -> None:
+    """真实 SDK 在结束前发出短期批次，Redis 可仅保存正文。"""
+    url = os.environ.get("AGENTIC_DJANGO_TEST_REDIS_URL")
+    if redis and not url:
+        pytest.skip("Requires an isolated Redis service")
+    session = AgentSession.objects.create(session_key="tokens", owner=user)
+    run = AgentRun.objects.create(session=session, owner=user, input_payload="tokens")
+
+    class DeltaModel(ScriptedModel):
+        async def stream_response(
+            self,
+            *args: object,
+            **kwargs: object,
+        ) -> AsyncIterator[TResponseStreamEvent]:
+            for sequence, text in enumerate(("he", "ll", "o"), start=1):
+                yield ResponseTextDeltaEvent(
+                    type="response.output_text.delta",
+                    sequence_number=sequence,
+                    item_id="message_done",
+                    output_index=0,
+                    content_index=0,
+                    delta=text,
+                    logprobs=[],
+                )
+
+            # 等待实际写入，而不是等模型结束才检查结果。
+            async with asyncio.timeout(3):
+                while not await AgentTextBatch.objects.filter(run_id=run.pk).aexists():
+                    await asyncio.sleep(0.025)
+            async for event in super().stream_response(*args, **kwargs):
+                yield event
+
+    def build(key: str) -> Agent[object]:
+        return Agent(name="streaming", model=DeltaModel([_message()]))
+
+    monkeypatch.setattr("agentic_django.services.get_agent", build)
+    client.force_login(user)
+    endpoint = f"/runs/{run.pk}/stream/"
+    with override_settings(
+        AGENTIC_DJANGO_ENABLE_EVENTS=True,
+        AGENTIC_DJANGO_STREAM_CACHE_ALIAS="run_stream" if redis else None,
+        AGENTIC_DJANGO_DEFAULT_RUN_OPTIONS={
+            "run_config": RunConfig(tracing_disabled=True)
+        },
+        CACHES={
+            "default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"},
+            "run_stream": {
+                "BACKEND": "django.core.cache.backends.redis.RedisCache",
+                "LOCATION": url,
+            },
+        },
+    ):
+        execute_run(str(run.pk))
+        batch = run.text_batches.get()
+        assert (batch.payload is None) == redis
+        assert bool(batch.cache_key) == redis
+        run.refresh_from_db()
+        assert run.status == "completed"
+        assert not run.events.filter(
+            event_type__in=("raw_response_event", "text_delta_batch")
+        ).exists()
+        history = b"".join(_stream(client.get(endpoint)))
+        assert history.index(b"event: text_delta_batch") < history.index(
+            b"event: run_end"
+        )
+        assert b'"delta": "he"' in history and b'"delta": "o"' in history
+        if redis:
+            caches["run_stream"].delete(batch.cache_key)
+        else:
+            AgentTextBatch.objects.filter(pk=batch.pk).update(expires_at=timezone.now())
+        recovered = b"".join(_stream(client.get(endpoint)))
+        assert b"event: text_delta_batch" not in recovered
+        assert f"id: {batch.sequence}\nevent: run_gap".encode() in recovered
+        AgentTextBatch.objects.filter(pk=batch.pk).update(expires_at=timezone.now())
+        call_command("agentic_django_cleanup", verbosity=0)
+        assert not run.text_batches.exists()
 
 
 @pytest.mark.django_db(transaction=True)

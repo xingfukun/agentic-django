@@ -41,6 +41,8 @@ class AgenticDjangoSettings:
     execution_timeout: int | None
     queue_reservation_seconds: int
     worker_lease_seconds: int
+    text_buffer_seconds: int
+    stream_cache_alias: str | None
 
 
 def _get_setting(name: str, default: object = None) -> object:
@@ -121,6 +123,8 @@ def get_settings() -> AgenticDjangoSettings:
             "AGENTIC_DJANGO_QUEUE_RESERVATION_SECONDS", 300
         ),
         worker_lease_seconds=_duration("AGENTIC_DJANGO_WORKER_LEASE_SECONDS", 60),
+        text_buffer_seconds=_duration("AGENTIC_DJANGO_TEXT_BUFFER_SECONDS", 120),
+        stream_cache_alias=_optional_string("AGENTIC_DJANGO_STREAM_CACHE_ALIAS"),
     )
 
 
@@ -237,6 +241,13 @@ def normalize_cleanup_policy(policy: object) -> CleanupPolicy:
 
 def validate_settings() -> None:
     config = get_settings()
+    if (
+        config.stream_cache_alias is not None
+        and config.stream_cache_alias not in settings.CACHES
+    ):
+        raise ImproperlyConfigured(
+            "AGENTIC_DJANGO_STREAM_CACHE_ALIAS must name a cache"
+        )
     if not config.agent_registry:
         raise ImproperlyConfigured("AGENTIC_DJANGO_AGENT_REGISTRY is required.")
 

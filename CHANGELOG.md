@@ -15,6 +15,8 @@
   operator release. Verify recovery with real Redis and RQ worker processes.
 - Add native SSE for durable run events with replay, heartbeat and retention
   gaps. Add owner-scoped custom data publishing for active Runs.
+- Stream SDK text in short-lived batches with optional Redis body storage and
+  explicit replay gaps after expiry or eviction.
 
 Earlier releases are documented in the
 [upstream release history](https://github.com/btfranklin/agentic-django/releases).

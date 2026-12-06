@@ -12,6 +12,10 @@ remains available for polling.
   and `created_at`. `run_status_changed` records advance the lifecycle and
   are always persisted. Set `AGENTIC_DJANGO_ENABLE_EVENTS=True` for tool call,
   tool result, message and agent-update events from the SDK.
+- With SDK events enabled, `text_delta_batch` carries a `deltas` array. Each
+  entry includes `delta`, `item_id`, `output_index` and `content_index`.
+  Batches share the Run cursor. The worker flushes buffered text before the
+  corresponding semantic event and before the execution segment settles.
 - `publish_run_data(owner=..., run_id=..., name=..., data=...)` and
   `apublish_run_data` append persistent `custom_data` events for active Runs.
   The custom name and data are in the JSON payload. Notifications fire after
@@ -38,6 +42,36 @@ and [Django streaming response guide](https://docs.djangoproject.com/en/6.1/ref/
 
 Migration `0006_ordered_run_events` starts the cursor from the newest retained
 event per existing Run. Once migrated, cleanup can delete event rows while the
-Run preserves the cursor. This endpoint currently replays semantic and custom
-events. Transient provider token streaming is tracked in the
-[roadmap](../ROADMAP.md).
+Run preserves the cursor. Migration `0007_transient_text_batches` adds storage
+for the short-lived batches.
+
+## Transient text and buffer loss
+
+The worker groups provider text deltas for about 150 milliseconds or up to 64
+entries, whichever comes first. The default stores one short-lived database
+row per batch. The semantic event table and `/events/` history store tool,
+message, status, and custom events separately from these text deltas. SDK
+semantic event persistence and live text are enabled together through
+`AGENTIC_DJANGO_ENABLE_EVENTS`.
+
+`AGENTIC_DJANGO_TEXT_BUFFER_SECONDS` defaults to `120`. Streams report gaps
+after the expiry time. `agentic_django_cleanup` prunes expired text rows even
+when semantic retention settings are unset. Configure it to run regularly.
+
+To store transient bodies in Redis, install the `redis` client and configure a
+trusted shared Django `RedisCache` on every process, for example:
+
+```python
+CACHES["agent_stream"] = {
+    "BACKEND": "django.core.cache.backends.redis.RedisCache",
+    "LOCATION": "redis://127.0.0.1:6379/2",
+}
+AGENTIC_DJANGO_STREAM_CACHE_ALIAS = "agent_stream"
+```
+
+The database retains ordered receipts, while Redis stores bodies with a TTL.
+If a body expires, is evicted, or cannot be read, SSE reports its cursor as a
+gap. The reader can still recover completed messages and tools from the
+durable run and session records. A worker or database failure before a batch
+commits can lose its in-flight text entirely. Resume from the latest durable
+message or run result in that case.

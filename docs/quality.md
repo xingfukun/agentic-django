@@ -104,6 +104,8 @@ static documentation; template rendering remains covered by pytest.
   session exclusivity, cross-process SSE delivery, and migration against a
   PostgreSQL service.
 - The same job runs the RQ integration against a Redis service.
+- The stream suite exercises both database-buffered text and Redis-backed text
+  using the same temporary Redis service.
 - [Python publishing workflow](../.github/workflows/python-publish.yml) builds
   with PDM and publishes through PyPI trusted publishing on release publication.
 - [Draft release workflow](../.github/workflows/create-draft-release.yml) drafts

@@ -15,6 +15,10 @@ Emit a range when retention makes records unavailable. A client can rebuild
 its display from run status and session history. End the stream after a terminal
 run and send heartbeat comments while it has no fresh records.
 
-Keep provider token deltas out of the semantic event table. Live buffering can
-reuse the same sequence space in bounded batches, with its own retention and
-explicit gaps. External frontend protocols can map these events separately.
+Keep provider token deltas out of the semantic event table. Buffer short text
+batches and reserve their positions in the same sequence space. Each batch has
+its own retention deadline. The default stores the batch body in the database.
+An optional Django cache, such as Redis, stores the body outside the database
+while the database keeps the ordered receipt. A receipt only becomes visible
+when its Run cursor commits. Missing or expired bodies produce explicit gaps.
+External frontend protocols can map these events separately.

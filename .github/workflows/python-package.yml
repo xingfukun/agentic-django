@@ -72,6 +72,7 @@ jobs:
               env:
                   PGPORT: ${{ job.services.postgres.ports[5432] }}
                   PGPASSWORD: runtime_test
+                  AGENTIC_DJANGO_TEST_REDIS_URL: redis://127.0.0.1:${{ job.services.redis.ports[6379] }}/1
               run: >-
                   pdm run pytest --ds=tests.postgres_settings
                   tests/test_runtime_lifecycle.py tests/test_runtime_migration.py

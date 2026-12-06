@@ -196,6 +196,29 @@ class AgentEvent(models.Model):
         return f"{self.run_id}:{self.sequence}"
 
 
+class AgentTextBatch(models.Model):
+    """短期文本批次与 Run 公用游标，内容可放在可选共享缓存。"""
+
+    run = models.ForeignKey(
+        AgentRun, on_delete=models.CASCADE, related_name="text_batches"
+    )
+    sequence = models.PositiveBigIntegerField()
+    payload: models.JSONField[JsonObject | None, JsonObject | None] = models.JSONField(
+        null=True,
+        default=None,
+    )
+    cache_key = models.CharField(max_length=80, blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+    expires_at = models.DateTimeField(db_index=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["run", "sequence"], name="agent_text_batch_sequence"
+            ),
+        ]
+
+
 class AgentRunLock(models.Model):
     key = models.CharField(max_length=40, primary_key=True)
     updated_at = models.DateTimeField(auto_now=True)
