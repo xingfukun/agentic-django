@@ -13,6 +13,7 @@ from asgiref.sync import sync_to_async
 from django.contrib.auth.base_user import AbstractBaseUser
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.core.handlers.asgi import ASGIRequest
+from django.db.models import Q
 from django.http import HttpRequest, HttpResponse, JsonResponse, StreamingHttpResponse
 from django.http.response import HttpResponseBase
 from django.shortcuts import get_object_or_404
@@ -20,9 +21,9 @@ from django.utils import timezone
 from django.views import View
 
 from agentic_django.lifecycle import TERMINAL_STATUSES
-from agentic_django.live_events import read_text_batch
-from agentic_django.models import AgentEvent, AgentRun, AgentTextBatch
-from agentic_django.types import JsonObject, JsonValue
+from agentic_django.live_events import TEXT_DELTA_BATCH, read_text_batch
+from agentic_django.models import AgentRun
+from agentic_django.types import JsonObject
 
 _PAGE_SIZE = 100
 _POLL_SECONDS = 0.25
@@ -54,12 +55,14 @@ class _RunStream:
         *,
         encode: Callable[[int, str, JsonObject], Iterable[str]] = _native_format,
         opening: tuple[str, ...] = (": connected\n\n",),
+        include_final_output: bool = False,
     ) -> None:
         self.owner = owner
         self.run_id = run_id
         self.after = after
         self.encode = encode
         self.opening = opening
+        self.include_final_output = include_final_output
         self.heartbeat_at = time.monotonic() + _HEARTBEAT_SECONDS
 
     def poll(self) -> tuple[list[str], bool]:
@@ -77,40 +80,29 @@ class _RunStream:
             return [], True
 
         frames: list[str] = []
-        items: list[AgentEvent | AgentTextBatch] = list(
+        events = list(
             run.events.filter(
+                Q(expires_at__isnull=True) | Q(expires_at__gt=timezone.now()),
                 sequence__gt=self.after,
                 sequence__lte=run.last_event_sequence,
             ).order_by("sequence")[:_PAGE_SIZE]
         )
-        items.extend(
-            run.text_batches.filter(
-                sequence__gt=self.after,
-                sequence__lte=run.last_event_sequence,
-                expires_at__gt=timezone.now(),
-            ).order_by("sequence")[:_PAGE_SIZE]
-        )
-        events = sorted(items, key=lambda event: event.sequence)[:_PAGE_SIZE]
         for event in events:
-            payload: JsonValue
-            if isinstance(event, AgentTextBatch):
+            payload = event.payload
+            if event.event_type == TEXT_DELTA_BATCH:
                 payload = read_text_batch(event)
                 if payload is None:
                     self._gap(frames, event.sequence)
                     continue
-                event_type = "text_delta_batch"
-            else:
-                payload = event.payload
-                event_type = event.event_type
             self._gap(frames, event.sequence - 1)
             self.after = event.sequence
             frames.extend(
                 self.encode(
                     event.sequence,
-                    event_type,
+                    event.event_type,
                     {
                         "sequence": event.sequence,
-                        "event_type": event_type,
+                        "event_type": event.event_type,
                         "payload": payload,
                         "created_at": event.created_at.isoformat(),
                     },
@@ -123,16 +115,25 @@ class _RunStream:
             run.status in TERMINAL_STATUSES and self.after >= run.last_event_sequence
         )
         if finished:
-            frames.extend(
-                self.encode(
-                    self.after,
-                    "run_end",
-                    {
-                        "status": run.status,
-                        "final_output": run.final_output,
-                    },
+            end: JsonObject = {"status": run.status}
+            if self.include_final_output and run.status == AgentRun.Status.COMPLETED:
+                run.refresh_from_db(
+                    fields=["final_output", "final_output_is_tool", "usage"]
                 )
-            )
+                end["final_output"] = run.final_output
+                end["final_output_is_tool"] = run.final_output_is_tool
+                end["usage"] = run.usage
+                if run.final_output_is_tool is None and isinstance(
+                    run.final_output, str
+                ):
+                    responses = run.raw_responses
+                    if (
+                        isinstance(responses, list)
+                        and responses
+                        and isinstance(responses[-1], dict)
+                    ):
+                        end["last_model_output"] = responses[-1].get("output")
+            frames.extend(self.encode(self.after, "run_end", end))
         if not frames and time.monotonic() >= self.heartbeat_at:
             frames.append(": heartbeat\n\n")
         if frames:

@@ -11,7 +11,7 @@ from django.utils import timezone
 
 from agentic_django.conf import get_settings, normalize_cleanup_policy
 from agentic_django.lifecycle import SESSION_HOLDER, TERMINAL_STATUSES
-from agentic_django.models import AgentEvent, AgentRun, AgentSession, AgentTextBatch
+from agentic_django.models import AgentEvent, AgentRun, AgentSession
 from agentic_django.types import CleanupPolicy
 
 M = TypeVar("M", bound=Model)
@@ -57,7 +57,7 @@ class Command(BaseCommand):
         now = timezone.now()
 
         expired_batches = self._delete_queryset(
-            AgentTextBatch.objects.filter(expires_at__lte=now),
+            AgentEvent.objects.filter(expires_at__lte=now),
             batch_size,
             dry_run,
         )
@@ -74,7 +74,9 @@ class Command(BaseCommand):
         if "events_days" in policy:
             cutoff = now - timedelta(days=policy["events_days"])
             count = self._delete_queryset(
-                AgentEvent.objects.filter(created_at__lt=cutoff),
+                AgentEvent.objects.filter(
+                    expires_at__isnull=True, created_at__lt=cutoff
+                ),
                 batch_size,
                 dry_run,
             )

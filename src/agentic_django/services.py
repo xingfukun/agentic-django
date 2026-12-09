@@ -16,7 +16,12 @@ if TYPE_CHECKING:
     from django.contrib.auth.base_user import AbstractBaseUser
 
 from agents import Agent, RunConfig, RunContextWrapper, RunState, Runner, Usage
-from agents.items import TResponseInputItem, ToolApprovalItem
+from agents.items import (
+    MessageOutputItem,
+    TResponseInputItem,
+    ToolApprovalItem,
+    ToolCallOutputItem,
+)
 from agents.memory.session import Session
 from agents.result import RunResult, RunResultStreaming
 from agents.stream_events import (
@@ -31,7 +36,7 @@ from django.db import connection, transaction
 from django.db.models import Exists, F, OuterRef, Q
 from django.utils import timezone
 from django.utils.module_loading import import_string
-from openai.types.responses import ResponseTextDeltaEvent
+from openai.types.responses import ResponseFunctionToolCall, ResponseTextDeltaEvent
 
 from agentic_django.async_bridge import run_async
 from agentic_django.conf import get_concurrency_limit, get_settings
@@ -44,6 +49,7 @@ from agentic_django.lifecycle import (
     allocate_event_sequence,
     notify_event,
     record_status,
+    store_worker_event,
     transition_run,
 )
 from agentic_django.live_events import TextDeltaBuffer
@@ -404,6 +410,7 @@ def execute_run(run_id: str, *, queue_token: str | None = None) -> None:
         else:
             fields: TransitionFields = {
                 "final_output": json_value(serializer.serialize(result.final_output)),
+                "final_output_is_tool": _final_output_is_tool(result),
                 "raw_responses": (
                     json_value(serializer.serialize(result.raw_responses))
                     if get_settings().store_raw_responses
@@ -430,6 +437,35 @@ def execute_run(run_id: str, *, queue_token: str | None = None) -> None:
             if run.lease_token is not None:
                 _release_expired_session(run.pk, lease_token=run.lease_token)
             _dispatch_after_run(run)
+
+
+def _final_output_is_tool(result: RunResult | RunResultStreaming) -> bool | None:
+    """Identify the SDK's tool-only completion from the executed final turn."""
+    if (
+        not isinstance(result, (RunResult, RunResultStreaming))
+        or not result.raw_responses
+    ):
+        return None
+    call_ids = {
+        item.call_id
+        for item in result.raw_responses[-1].output
+        if isinstance(item, ResponseFunctionToolCall)
+    }
+    for item in reversed(result.new_items):
+        if isinstance(item, MessageOutputItem):
+            return False
+        if isinstance(item, ToolCallOutputItem):
+            raw = item.raw_item
+            if (
+                isinstance(raw, dict)
+                and raw.get("type") == "function_call_output"
+                and isinstance(call_id := raw.get("call_id"), str)
+                and call_id in call_ids
+            ):
+                if result.last_agent.tool_use_behavior == "stop_on_first_tool":
+                    return True
+                return None
+    return None
 
 
 def _finish_execution(run: AgentRun, status: Status, fields: TransitionFields) -> bool:
@@ -850,13 +886,15 @@ async def _consume_stream_events(
     text = TextDeltaBuffer(run)
     try:
         async for event in events:
-            if isinstance(event, RawResponsesStreamEvent) and isinstance(
-                event.data,
-                ResponseTextDeltaEvent,
-            ):
-                await text.add(event.data)
             payload = _serialize_event(event_serializer, event)
             if payload is None:
+                continue
+            if (
+                isinstance(event, RawResponsesStreamEvent)
+                and isinstance(event.data, ResponseTextDeltaEvent)
+                and payload.get("name") == "text_delta"
+            ):
+                await text.add(payload)
                 continue
             await text.flush()
             stored_event = AgentEvent(
@@ -902,19 +940,10 @@ async def _consume_stream_events(
 
 
 def _persist_event(run: AgentRun, event: AgentEvent) -> None:
-    """取得与状态转换相同的写锁，再分配事件序号。"""
-    with transaction.atomic():
-        runs = AgentRun.objects.filter(pk=run.pk)
-        if run.lease_token is not None:
-            runs = runs.filter(
-                lease_token=run.lease_token, status__in=EXECUTING_STATUSES
-            )
-        if not runs.update(id=F("id")):
-            raise _RunLeaseLost(
-                "The worker lease was revoked before an event could be stored."
-            )
-        event.sequence = allocate_event_sequence(run, minimum=event.sequence)
-        event.save()
+    if not store_worker_event(run, event):
+        raise _RunLeaseLost(
+            "The worker lease was revoked before an event could be stored."
+        )
     notify_event(run, event)
 
 

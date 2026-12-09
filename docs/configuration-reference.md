@@ -14,7 +14,7 @@ Python objects importable by both the web and worker processes.
 | `AGENTIC_DJANGO_SESSION_BACKEND` | `"agentic_django.sessions.DatabaseSession"` | Stores SDK session items. A replacement implements `get_or_create(session_key, owner)` and the SDK Session protocol. |
 | `AGENTIC_DJANGO_SESSION_ITEM_SERIALIZER` | `"agentic_django.serializers.SessionItemSerializer"` | Converts SDK session items to and from stored JSON. |
 | `AGENTIC_DJANGO_SERIALIZER` | `"agentic_django.serializers.JsonSerializer"` | Serializes final output and SDK responses as JSON. |
-| `AGENTIC_DJANGO_EVENT_SERIALIZER` | `"agentic_django.serializers.StreamEventSerializer"` | Serializes supported SDK stream events as JSON. |
+| `AGENTIC_DJANGO_EVENT_SERIALIZER` | `"agentic_django.serializers.TextDeltaEventSerializer"` | Serializes supported SDK stream events as JSON, including text deltas for live batching. |
 | `AGENTIC_DJANGO_DEFAULT_RUN_OPTIONS` | `{}` | Runner options for every execution. Accepts a constructed SDK `RunConfig` or a validated JSON-shaped configuration. |
 | `AGENTIC_DJANGO_ALLOW_HTTP_RUN_OPTIONS` | `True` | Accepts client-supplied `config` in existing HTTP Run submissions. Set `False` to keep options under host control. |
 | `AGENTIC_DJANGO_STORE_RAW_RESPONSES` | `True` | Saves the final SDK raw responses on the Run. Set `False` to omit those copies. |

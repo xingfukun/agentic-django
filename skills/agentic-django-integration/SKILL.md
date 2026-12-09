@@ -27,7 +27,7 @@ Requires Python 3.12+ and Django 6.1 or later. The current target is Django 6.x.
 ## Key invariants
 - Settings prefix: `AGENTIC_DJANGO_*` only.
 - Event streaming uses `Runner.run_streamed` (sync return) and consumes events via `RunResultStreaming.stream_events()`; the default event serializer skips raw response events.
-- Events persist to `AgentEvent` and are exposed via `GET /agents/runs/<uuid>/events/?after=<sequence>&limit=<n>`.
+- Durable events are exposed via `GET /agents/runs/<uuid>/events/?after=<sequence>&limit=<n>`. Live streams can also replay unexpired text batches from the same `AgentEvent` timeline.
 - After persistence, `agent_run_event` fires with `run`, `event`, `sequence`, `event_type`, `payload`.
 - The default session backend uses `DatabaseSession` with ordered `AgentSessionItem` writes.
 - Error storage is sanitized when `DEBUG=False`.

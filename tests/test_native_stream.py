@@ -1,9 +1,9 @@
 from __future__ import annotations
 
+import asyncio
 import os
 import subprocess
 import sys
-import asyncio
 from collections.abc import AsyncIterator
 
 import pytest
@@ -19,7 +19,7 @@ from django.test import AsyncClient, Client, override_settings
 from django.utils import timezone
 from openai.types.responses import ResponseTextDeltaEvent
 
-from agentic_django.models import AgentRun, AgentSession, AgentTextBatch
+from agentic_django.models import AgentRun, AgentSession
 from agentic_django.services import (
     apublish_run_data,
     cancel_agent_run,
@@ -49,6 +49,7 @@ def test_sdk_text_is_batched_live_and_expires_independently(
         pytest.skip("Requires an isolated Redis service")
     session = AgentSession.objects.create(session_key="tokens", owner=user)
     run = AgentRun.objects.create(session=session, owner=user, input_payload="tokens")
+    batches = run.events.filter(event_type="text_delta_batch")
 
     class DeltaModel(ScriptedModel):
         async def stream_response(
@@ -69,7 +70,7 @@ def test_sdk_text_is_batched_live_and_expires_independently(
 
             # 等待实际写入，而不是等模型结束才检查结果。
             async with asyncio.timeout(3):
-                while not await AgentTextBatch.objects.filter(run_id=run.pk).aexists():
+                while not await batches.aexists():
                     await asyncio.sleep(0.025)
             async for event in super().stream_response(*args, **kwargs):
                 yield event
@@ -95,29 +96,34 @@ def test_sdk_text_is_batched_live_and_expires_independently(
         },
     ):
         execute_run(str(run.pk))
-        batch = run.text_batches.get()
-        assert (batch.payload is None) == redis
-        assert bool(batch.cache_key) == redis
+        batch = batches.get()
+        assert batch.expires_at is not None
+        assert isinstance(batch.payload, dict)
+        assert set(batch.payload) == ({"cache_key"} if redis else {"deltas"})
         run.refresh_from_db()
         assert run.status == "completed"
-        assert not run.events.filter(
-            event_type__in=("raw_response_event", "text_delta_batch")
-        ).exists()
+        assert not run.events.filter(event_type="raw_response_event").exists()
+        listed = client.get(f"/runs/{run.pk}/events/").json()["events"]
+        assert listed
+        assert all(event["event_type"] != "text_delta_batch" for event in listed)
         history = b"".join(_stream(client.get(endpoint)))
         assert history.index(b"event: text_delta_batch") < history.index(
             b"event: run_end"
         )
         assert b'"delta": "he"' in history and b'"delta": "o"' in history
         if redis:
-            caches["run_stream"].delete(batch.cache_key)
+            cache_key = batch.payload["cache_key"]
+            assert isinstance(cache_key, str)
+            caches["run_stream"].delete(cache_key)
         else:
-            AgentTextBatch.objects.filter(pk=batch.pk).update(expires_at=timezone.now())
+            batches.update(expires_at=timezone.now())
         recovered = b"".join(_stream(client.get(endpoint)))
         assert b"event: text_delta_batch" not in recovered
         assert f"id: {batch.sequence}\nevent: run_gap".encode() in recovered
-        AgentTextBatch.objects.filter(pk=batch.pk).update(expires_at=timezone.now())
+        batches.update(expires_at=timezone.now())
         call_command("agentic_django_cleanup", verbosity=0)
-        assert not run.text_batches.exists()
+        assert not batches.exists()
+        assert run.events.filter(expires_at__isnull=True).exists()
 
 
 @pytest.mark.django_db(transaction=True)

@@ -115,7 +115,7 @@ def get_settings() -> AgenticDjangoSettings:
         enable_events=_boolean("AGENTIC_DJANGO_ENABLE_EVENTS", False),
         event_serializer=_string(
             "AGENTIC_DJANGO_EVENT_SERIALIZER",
-            "agentic_django.serializers.StreamEventSerializer",
+            "agentic_django.serializers.TextDeltaEventSerializer",
         ),
         cleanup_policy=normalize_cleanup_policy(
             _get_setting("AGENTIC_DJANGO_CLEANUP_POLICY")

@@ -27,8 +27,10 @@
 
 ## AgentEvent (optional)
 
-- Persists semantic stream events when `AGENTIC_DJANGO_ENABLE_EVENTS = True`.
+- Persists SDK semantic events and short-lived text batches when
+  `AGENTIC_DJANGO_ENABLE_EVENTS = True`.
 - Each event has a `sequence` and JSON-safe `payload`.
+- Text batches have an `expires_at` deadline and are served through the live stream.
 
 ## AgentRequestLimit
 

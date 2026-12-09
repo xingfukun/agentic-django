@@ -15,9 +15,11 @@ Emit a range when retention makes records unavailable. A client can rebuild
 its display from run status and session history. End the stream after a terminal
 run and send heartbeat comments while it has no fresh records.
 
-Keep provider token deltas out of the semantic event table. Buffer short text
-batches and reserve their positions in the same sequence space. Each batch has
-its own retention deadline. The default stores the batch body in the database.
+Serialize SDK text deltas through the event serializer and buffer them into
+short batches. Store each batch in `AgentEvent` with a retention deadline;
+durable events have no deadline. The JSON history endpoint serves durable
+events, and SSE reads the complete timeline. The default stores the batch
+body in the database.
 An optional Django cache, such as Redis, stores the body outside the database
 while the database keeps the ordered receipt. A receipt only becomes visible
 when its Run cursor commits. Missing or expired bodies produce explicit gaps.

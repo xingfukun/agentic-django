@@ -8,7 +8,7 @@ from typing import TypedDict, Unpack
 from uuid import UUID
 
 from django.db import transaction
-from django.db.models import Max, Q
+from django.db.models import F, Max, Q
 from django.utils import timezone
 
 from agentic_django.models import AgentEvent, AgentRun
@@ -46,6 +46,7 @@ class TransitionFields(TypedDict, total=False):
     approval_batch: UUID | None
     error: str
     final_output: JsonValue
+    final_output_is_tool: bool | None
     finished_at: datetime | None
     last_response_id: str
     raw_responses: JsonValue
@@ -131,6 +132,21 @@ def allocate_event_sequence(run: AgentRun, *, minimum: int = 1) -> int:
     runs.update(last_event_sequence=sequence)
     run.last_event_sequence = sequence
     return sequence
+
+
+def store_worker_event(run: AgentRun, event: AgentEvent) -> bool:
+    """Store a streamed event under the same Run write lock as status changes."""
+    with transaction.atomic():
+        runs = AgentRun.objects.filter(pk=run.pk)
+        if run.lease_token is not None:
+            runs = runs.filter(
+                lease_token=run.lease_token, status__in=EXECUTING_STATUSES
+            )
+        if not runs.update(id=F("id")):
+            return False
+        event.sequence = allocate_event_sequence(run, minimum=event.sequence)
+        event.save()
+    return True
 
 
 def notify_event(run: AgentRun, event: AgentEvent) -> None:

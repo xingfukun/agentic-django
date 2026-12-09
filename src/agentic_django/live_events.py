@@ -9,27 +9,24 @@ from uuid import uuid4
 
 from asgiref.sync import sync_to_async
 from django.core.cache import caches
-from django.db import transaction
-from django.db.models import F
 from django.utils import timezone
-from openai.types.responses import ResponseTextDeltaEvent
 
 from agentic_django.conf import get_settings
-from agentic_django.lifecycle import EXECUTING_STATUSES, allocate_event_sequence
-from agentic_django.models import AgentRun, AgentTextBatch
+from agentic_django.lifecycle import store_worker_event
+from agentic_django.models import AgentEvent, AgentRun
 from agentic_django.types import JsonObject, JsonValue, json_value
 
 logger = logging.getLogger(__name__)
 _FLUSH_SECONDS = 0.15
 _BATCH_SIZE = 64
+TEXT_DELTA_BATCH = "text_delta_batch"
 
 
 def _publish(run: AgentRun, entries: list[JsonValue]) -> None:
     """先写可选缓存，再用 Run 写锁发布可重放的批次收据。"""
     settings = get_settings()
     expires_at = timezone.now() + timedelta(seconds=settings.text_buffer_seconds)
-    payload: JsonObject | None = {"deltas": entries}
-    cache_key = ""
+    payload: JsonObject = {"deltas": entries}
     if settings.stream_cache_alias is not None:
         cache_key = f"agentic-django:text:{uuid4().hex}"
         try:
@@ -43,32 +40,32 @@ def _publish(run: AgentRun, entries: list[JsonValue]) -> None:
             logger.exception(
                 "Failed to cache text batch", extra={"run_id": str(run.pk)}
             )
-        payload = None
-    with transaction.atomic():
-        held = AgentRun.objects.filter(
-            pk=run.pk,
-            lease_token=run.lease_token,
-            status__in=EXECUTING_STATUSES,
-        ).update(id=F("id"))
-        if held:
-            AgentTextBatch.objects.create(
-                run=run,
-                sequence=allocate_event_sequence(run),
-                payload=payload,
-                cache_key=cache_key,
-                expires_at=expires_at,
-            )
+        payload = {"cache_key": cache_key}
+    store_worker_event(
+        run,
+        AgentEvent(
+            run=run,
+            sequence=1,
+            event_type=TEXT_DELTA_BATCH,
+            payload=payload,
+            expires_at=expires_at,
+        ),
+    )
 
 
-def read_text_batch(batch: AgentTextBatch) -> JsonObject | None:
+def read_text_batch(batch: AgentEvent) -> JsonObject | None:
     """读取仍可用的批次。正文缺失时由 SSE 显式报告游标缺口。"""
-    if batch.payload is not None:
-        return batch.payload
+    payload = batch.payload
+    if not isinstance(payload, dict):
+        return None
+    if "deltas" in payload:
+        return payload
+    cache_key = payload.get("cache_key")
     alias = get_settings().stream_cache_alias
-    if alias is None or not batch.cache_key:
+    if alias is None or not isinstance(cache_key, str):
         return None
     try:
-        stored: object = caches[alias].get(batch.cache_key)
+        stored: object = caches[alias].get(cache_key)
         if not isinstance(stored, dict):
             return None
         payload = json_value(stored)
@@ -89,14 +86,14 @@ class TextDeltaBuffer:
         self.ready = asyncio.Event()
         self.publisher: asyncio.Task[None] | None = None
 
-    async def add(self, event: ResponseTextDeltaEvent) -> None:
-        """保留 SDK 的输出位置，让前端能把增量路由到正确的消息部件。"""
+    async def add(self, payload: JsonObject) -> None:
+        """Group serialized text while preserving the native SSE batch shape."""
         self.entries.append(
             {
-                "delta": event.delta,
-                "item_id": event.item_id,
-                "output_index": event.output_index,
-                "content_index": event.content_index,
+                "delta": payload["delta"],
+                "item_id": payload["item_id"],
+                "output_index": payload["output_index"],
+                "content_index": payload["content_index"],
             }
         )
         if self.publisher is None or self.publisher.done():

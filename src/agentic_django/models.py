@@ -105,6 +105,8 @@ class AgentRun(models.Model):
     final_output: models.JSONField[JsonValue, JsonValue] = models.JSONField(
         null=True, blank=True
     )
+    # Unknown for older Runs or when the SDK result does not identify its source.
+    final_output_is_tool = models.BooleanField(null=True, editable=False)
     raw_responses: models.JSONField[JsonValue, JsonValue] = models.JSONField(
         null=True, blank=True
     )
@@ -190,6 +192,7 @@ class AgentEvent(models.Model):
     event_type = models.CharField(max_length=64)
     payload: models.JSONField[JsonValue, JsonValue] = models.JSONField()
     created_at = models.DateTimeField(auto_now_add=True)
+    expires_at = models.DateTimeField(db_index=True, editable=False, null=True)
 
     class Meta:
         unique_together = ("run", "sequence")
@@ -197,29 +200,6 @@ class AgentEvent(models.Model):
 
     def __str__(self) -> str:
         return f"{self.run_id}:{self.sequence}"
-
-
-class AgentTextBatch(models.Model):
-    """短期文本批次与 Run 公用游标，内容可放在可选共享缓存。"""
-
-    run = models.ForeignKey(
-        AgentRun, on_delete=models.CASCADE, related_name="text_batches"
-    )
-    sequence = models.PositiveBigIntegerField()
-    payload: models.JSONField[JsonObject | None, JsonObject | None] = models.JSONField(
-        null=True,
-        default=None,
-    )
-    cache_key = models.CharField(max_length=80, blank=True, default="")
-    created_at = models.DateTimeField(auto_now_add=True)
-    expires_at = models.DateTimeField(db_index=True)
-
-    class Meta:
-        constraints = [
-            models.UniqueConstraint(
-                fields=["run", "sequence"], name="agent_text_batch_sequence"
-            ),
-        ]
 
 
 class AgentRunLock(models.Model):

@@ -42,17 +42,19 @@ and [Django streaming response guide](https://docs.djangoproject.com/en/6.1/ref/
 
 Migration `0006_ordered_run_events` starts the cursor from the newest retained
 event per existing Run. Once migrated, cleanup can delete event rows while the
-Run preserves the cursor. Migration `0007_transient_text_batches` adds storage
-for the short-lived batches.
+Run preserves the cursor. Migration `0010_store_text_batches_in_agent_event`
+adds `AgentEvent.expires_at` and drops the obsolete batch table and its contents.
 
 ## Transient text and buffer loss
 
 The worker groups provider text deltas for about 150 milliseconds or up to 64
 entries, whichever comes first. The default stores one short-lived database
-row per batch. The semantic event table and `/events/` history store tool,
-message, status, and custom events separately from these text deltas. SDK
-semantic event persistence and live text are enabled together through
-`AGENTIC_DJANGO_ENABLE_EVENTS`.
+row per batch in `AgentEvent`. The `/events/` history endpoint serves durable
+tool, message, status, and custom events. SDK event persistence and live text
+are enabled through `AGENTIC_DJANGO_ENABLE_EVENTS`. The default event
+serializer emits `raw_response_event` payloads named `text_delta`; the worker
+groups them before writing. Custom serializers can inherit
+`TextDeltaEventSerializer` to retain text streaming.
 
 `AGENTIC_DJANGO_TEXT_BUFFER_SECONDS` defaults to `120`. Streams report gaps
 after the expiry time. `agentic_django_cleanup` prunes expired text rows even

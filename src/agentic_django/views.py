@@ -18,7 +18,7 @@ from django_htmx.http import HttpResponseStopPolling, trigger_client_event
 from agentic_django.async_bridge import run_async
 from agentic_django.conf import get_settings, parse_rate_limit
 from agentic_django.lifecycle import TERMINAL_STATUSES
-from agentic_django.models import AgentEvent, AgentRun, AgentSession
+from agentic_django.models import AgentRun, AgentSession
 from agentic_django.rate_limits import admit_request
 from agentic_django.registry import get_agent_registry
 from agentic_django.services import (
@@ -275,7 +275,7 @@ class AgentRunEventsView(LoginRequiredMixin, View):
         except ValueError as exc:
             return JsonResponse({"error": str(exc)}, status=400)
 
-        events = AgentEvent.objects.filter(run=run).order_by("sequence")
+        events = run.events.filter(expires_at__isnull=True).order_by("sequence")
         if after is not None:
             events = events.filter(sequence__gt=after)
         if limit is not None:

@@ -61,6 +61,9 @@ class AgentEventInline(EventInlineBase):
     readonly_fields = ("sequence", "event_type", "payload", "created_at")
     ordering = ("sequence",)
 
+    def get_queryset(self, request: HttpRequest) -> QuerySet[AgentEvent]:
+        return super().get_queryset(request).filter(expires_at__isnull=True)
+
 
 @admin.register(AgentSession)
 class AgentSessionAdmin(SessionAdminBase):
@@ -142,6 +145,7 @@ class AgentRunAdmin(RunAdminBase):
                         Status.PENDING,
                         error="",
                         final_output=None,
+                        final_output_is_tool=None,
                         raw_responses=None,
                         usage=None,
                         last_response_id="",
@@ -170,3 +174,6 @@ class AgentEventAdmin(EventAdminBase):
     list_display = ("run", "event_type", "sequence", "created_at")
     list_filter = ("event_type",)
     search_fields = ("run__id",)
+
+    def get_queryset(self, request: HttpRequest) -> QuerySet[AgentEvent]:
+        return super().get_queryset(request).filter(expires_at__isnull=True)

@@ -177,12 +177,37 @@ class _UIMessage:
                             }
                         )
 
+    def _legacy_tool_result(self, result: str, last_model_output: JsonValue) -> bool:
+        """Match an already replayed tool to the last recorded provider turn."""
+        if self.has_final_text or not isinstance(last_model_output, list):
+            return False
+        call_ids: set[str] = set()
+        for item in last_model_output:
+            if not isinstance(item, dict) or item.get("type") == "message":
+                return False
+            if item.get("type") == "function_call" and isinstance(
+                call_id := item.get("call_id"), str
+            ):
+                call_ids.add(call_id)
+        return any(
+            part.get("type") == "tool-output-available"
+            and part.get("output") == result
+            and isinstance(call_id := part.get("toolCallId"), str)
+            and call_id in call_ids
+            for part in self.history
+        )
+
     def encode(self, sequence: int, event: str, envelope: JsonObject) -> Iterable[str]:
         """语义事件内部格式保持独立，协议字段仅出现在此适配层。"""
         if event == "run_end":
             result = envelope.get("final_output")
             if envelope.get("status") == "completed":
-                if isinstance(result, str):
+                is_tool = envelope.get("final_output_is_tool")
+                if isinstance(result, str) and is_tool is None:
+                    is_tool = self._legacy_tool_result(
+                        result, envelope.get("last_model_output")
+                    )
+                if isinstance(result, str) and is_tool is not True:
                     if result and not self.has_final_text:
                         yield from self._finish_text(
                             next(iter(self.open_text), "final"), result
@@ -191,6 +216,10 @@ class _UIMessage:
                     yield from self._emit({"type": "data-final-output", "data": result})
             for part_id in sorted(self.open_text):
                 yield from self._finish_text(part_id, self.text[part_id])
+            if isinstance(usage := envelope.get("usage"), dict):
+                yield from self._emit(
+                    {"type": "data-agent-usage", "id": "agent-usage", "data": usage}
+                )
             status = envelope.get("status")
             if status != self.status:
                 yield from self._status({"status": status})
@@ -288,7 +317,12 @@ def ui_stream_response(
     """新连接总从本次助手消息的起点重播。"""
     message = _UIMessage(run_id)
     stream = _RunStream(
-        owner, run_id, 0, encode=message.encode, opening=message.opening()
+        owner,
+        run_id,
+        0,
+        encode=message.encode,
+        opening=message.opening(),
+        include_final_output=True,
     )
     return stream_response(
         request,

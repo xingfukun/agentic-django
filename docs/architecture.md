@@ -12,10 +12,10 @@ endpoints support JSON, HTMX fragments, native SSE and AI SDK UI Message Stream.
 | Types | `src/agentic_django/types.py` | Defines JSON, cleanup, and run-option types and validates SDK input items and options. |
 | Settings | `src/agentic_django/conf.py` | Reads and validates `AGENTIC_DJANGO_*` settings, cleanup policy, rate limits, and concurrency limits. |
 | Async bridge | `src/agentic_django/async_bridge.py` | Runs async SDK and session calls on one event loop per process. Preserves database work on the calling worker thread. |
-| Models | `src/agentic_django/models.py` | Stores sessions, ordered session items, runs, semantic events, per-owner request counters, and a global dispatch lock row. |
+| Models | `src/agentic_django/models.py` | Stores sessions, ordered session items, runs, semantic events and expiring text batches, per-owner request counters, and a global dispatch lock row. |
 | Session backend | `src/agentic_django/sessions.py` | Implements the Agents SDK session protocol with ordered database-backed items. |
 | Registry | `src/agentic_django/registry.py` | Loads the host app's agent factory registry and resolves `agent_key` values. |
-| Serializers | `src/agentic_django/serializers.py` | Normalizes SDK results, session items, and semantic stream events into JSON-safe payloads. |
+| Serializers | `src/agentic_django/serializers.py` | Normalizes SDK results, session items, and supported stream events into JSON-safe payloads. |
 | Lifecycle | `src/agentic_django/lifecycle.py` | Commits guarded state changes and their durable events together. |
 | Services | `src/agentic_django/services.py` | Submits runs, dispatches pending work, executes SDK runs, persists outputs/events, sends signals, and recovers stuck runs. |
 | Tasks | `src/agentic_django/tasks.py` | Defines the Django task entry point that calls `execute_run`. |
@@ -240,7 +240,7 @@ are also read-only, so edits cannot change the identity used by an active worker
 
 ## Current Limits
 
-- JSON polling and [native SSE](native-stream.md) expose the durable event timeline.
+- JSON polling exposes durable events. [Native SSE](native-stream.md) adds unexpired text batches from the same ordered event timeline.
 - The default session backend is database-backed. Alternative backends must
   satisfy the Agents SDK session protocol and preserve owner scoping.
 - Celery is not part of the package contract. Use Django tasks and configure an
