@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import dataclasses
 from collections.abc import Iterator, Mapping
-from typing import Protocol, runtime_checkable
+from typing import Protocol, cast, runtime_checkable
 
 from agents import Agent
 from agents.items import RunItem, TResponseInputItem
@@ -48,6 +48,14 @@ class SessionItemSerializer:
         return _to_jsonable(value)
 
     def deserialize(self, value: JsonValue) -> TResponseInputItem:
+        if isinstance(value, dict) and "provider_data" in value:
+            # The Agents SDK retains replay metadata outside the API input schema.
+            item = value.copy()
+            provider_data = json_value(item.pop("provider_data"))
+            return cast(
+                TResponseInputItem,
+                {**input_items([item])[0], "provider_data": provider_data},
+            )
         return input_items([value])[0]
 
 

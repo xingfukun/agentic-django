@@ -307,7 +307,10 @@ class AgentSessionItemsView(LoginRequiredMixin, View):
         backend_session = get_session(
             session.session_key, _authenticated_owner(request)
         )
-        items = run_async(backend_session.get_items, limit)
+        items = [
+            {key: value for key, value in item.items() if key != "provider_data"}
+            for item in run_async(backend_session.get_items, limit)
+        ]
         if _is_htmx(request):
             html_items = [{"payload": item} for item in items]
             return render(

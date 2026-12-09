@@ -36,10 +36,11 @@ Use SDK types for agents, sessions, input items, and results. Use `JsonValue` an
 field structures. Accept `object` for an unknown value, then validate and narrow
 its type before use. Do not replace a known structure with `dict[str, object]`.
 
-Settings and decoded request data are checked at runtime. Session reads validate
-stored items against the SDK input schema. Host serializers must implement the
-protocols in `agentic_django.serializers`. Their persisted results must be JSON
-data. The registry checks keys and factories and checks each returned agent.
+Settings and decoded request data are checked at runtime. The default Session
+item serializer validates stored items against the SDK input schema and
+preserves SDK-generated `provider_data` for replay. The Session history HTTP
+endpoint omits that metadata. Host serializers must implement the protocols
+in `agentic_django.serializers`. Their persisted results must be JSON data. The registry checks keys and factories and checks each returned agent.
 The host app must keep its agent context type consistent with its context factory.
 Python cannot check that relationship across dynamically imported components.
 

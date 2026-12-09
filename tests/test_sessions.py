@@ -1,12 +1,15 @@
 from __future__ import annotations
 
+from typing import cast
+
 import pytest
+from agents.items import TResponseInputItem
 from django.contrib.auth.models import User
 from django.test import override_settings
 
 from agentic_django.models import AgentSessionItem
 from agentic_django.sessions import DatabaseSession, get_session
-from agentic_django.types import JsonObject, input_items
+from agentic_django.types import JsonObject, input_items, run_input
 
 
 @pytest.mark.django_db()
@@ -70,3 +73,37 @@ def test_database_session_preserves_reasoning_summaries(user: User) -> None:
     assert session._get_items(limit=None) == [payload]
     assert session._get_items(limit=None) == [payload]
     assert session._pop_item() == payload
+
+
+@pytest.mark.django_db()
+def test_database_session_replays_provider_data(user: User) -> None:
+    session = DatabaseSession.get_or_create("provider-data", user)
+    payloads: list[JsonObject] = [
+        {
+            "type": "reasoning",
+            "id": "rs_1",
+            "summary": [{"type": "summary_text", "text": "A summary"}],
+            "provider_data": {
+                "model": "example",
+                "thinking_blocks": [{"type": "thinking"}],
+            },
+        },
+        {
+            "type": "message",
+            "id": "msg_1",
+            "role": "assistant",
+            "status": "completed",
+            "content": [{"type": "output_text", "text": "Hello", "annotations": []}],
+            "provider_data": {"response_id": "example-response"},
+        },
+    ]
+    # The SDK adds replay metadata outside the generated API input TypedDicts.
+    session._add_items([cast(TResponseInputItem, payload) for payload in payloads])
+
+    assert session._get_items(limit=None) == payloads
+    assert session._get_items(limit=1) == payloads[-1:]
+    assert session._pop_item() == payloads[-1]
+    assert session._pop_item() == payloads[0]
+    assert session._get_items(limit=None) == []
+    with pytest.raises(ValueError, match="SDK input schema"):
+        run_input(payloads[-1:])

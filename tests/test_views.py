@@ -363,7 +363,10 @@ def test_session_history_preserves_reasoning_summaries(
         "id": "rs_1",
         "summary": [{"type": "summary_text", "text": "<b>Keep this summary.</b>"}],
     }
-    session.items.create(sequence=1, payload=payload)
+    session.items.create(
+        sequence=1,
+        payload={**payload, "provider_data": {"reasoning_signature": "internal"}},
+    )
 
     response = client.get(
         "/sessions/reasoning/items/", HTTP_HX_REQUEST="true" if htmx else "false"
