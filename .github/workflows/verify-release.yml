@@ -2,6 +2,9 @@ name: Verify Release
 
 on:
     workflow_call:
+        secrets:
+            EXAMPLE_RESPONSES_API_KEY:
+                required: true
 
 permissions:
     contents: read
@@ -9,6 +12,10 @@ permissions:
 jobs:
     validation:
         uses: ./.github/workflows/python-package.yml
+        with:
+            verify_hosted_frontend: true
+        secrets:
+            EXAMPLE_RESPONSES_API_KEY: ${{ secrets.EXAMPLE_RESPONSES_API_KEY }}
 
     distributions:
         needs: validation

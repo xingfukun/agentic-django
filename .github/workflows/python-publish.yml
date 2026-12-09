@@ -14,6 +14,8 @@ jobs:
     verify:
         if: github.repository == 'xingfukun/django-agent-runtime' && github.event.release.prerelease
         uses: ./.github/workflows/verify-release.yml
+        secrets:
+            EXAMPLE_RESPONSES_API_KEY: ${{ secrets.EXAMPLE_RESPONSES_API_KEY }}
 
     publish:
         needs: verify

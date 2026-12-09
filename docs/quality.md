@@ -75,9 +75,9 @@ static documentation; template rendering remains covered by pytest.
 ## Test Expectations
 
 - Keep tests in `tests/` with `test_*.py` modules.
-- Keep the suite offline and deterministic. Run the real SDK with an offline
-  provider for execution tests. Use doubles for cases that only exercise a
-  particular API or failure boundary.
+- Keep the core Python suite deterministic and credential-free. Use the SDK
+  execution fixtures for lifecycle and failure-boundary tests. The example and
+  its browser suite use a hosted Responses provider.
 - Keep isolated subprocess scenarios in `tests/scenarios/` as normal Python
   modules. Launch them with `python -m` so Django setup remains isolated and
   the scenario code remains covered by lint.
@@ -110,7 +110,11 @@ static documentation; template rendering remains covered by pytest.
 - The same job runs the RQ integration against a Redis service.
 - The stream suite exercises both database-buffered text and Redis-backed text
   using the same temporary Redis service.
-- The frontend job builds the example and runs Playwright against Chromium.
+- The frontend job builds the example on pull requests. Trusted main builds,
+  manual runs on main, and release verification also run Chromium against a
+  hosted Responses provider. Configure `EXAMPLE_RESPONSES_API_KEY` as a secret,
+  `EXAMPLE_RESPONSES_MODEL` as a repository variable, and
+  `EXAMPLE_RESPONSES_BASE_URL` for OpenAI-compatible endpoints.
 - The SDK matrix runs the suite on the locked minimum SDK and a focused runtime
   suite against the latest PyPI SDK. Compatibility between checkpoint formats
   is a separate deployment concern described in the [migration guide](migration-guide.md).
