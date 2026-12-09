@@ -43,10 +43,11 @@ TEMPLATES = [
         "DIRS": [BASE_DIR / "templates"],
         "APP_DIRS": True,
         "OPTIONS": {
+            "libraries": {"example_assets": "examples.chat.assets"},
             "context_processors": [
                 "django.template.context_processors.request",
                 "django.contrib.auth.context_processors.auth",
-            ]
+            ],
         },
     }
 ]
@@ -59,6 +60,11 @@ AGENTIC_DJANGO_AGENT_REGISTRY = "examples.chat.agents.registry"
 AGENTIC_DJANGO_CONTEXT_FACTORY = "examples.chat.agents.build_context"
 AGENTIC_DJANGO_ENABLE_EVENTS = True
 AGENTIC_DJANGO_DEFAULT_RUN_OPTIONS = {"run_config": RunConfig(tracing_disabled=True)}
+AGENTIC_DJANGO_ALLOW_HTTP_RUN_OPTIONS = False
+AGENTIC_DJANGO_ACCESS_POLICY = "examples.chat.agents.allow_demo_run"
+AGENTIC_DJANGO_EXECUTION_TIMEOUT = int(
+    os.environ.get("AGENT_RUNTIME_EXAMPLE_TIMEOUT", "60")
+)
 
 if redis_url := os.environ.get("AGENT_RUNTIME_EXAMPLE_REDIS_URL"):
     INSTALLED_APPS += ["django_rq", "django_tasks_rq"]

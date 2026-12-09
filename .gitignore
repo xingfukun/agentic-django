@@ -133,3 +133,4 @@ sandbox/
 /examples/chat/frontend/playwright-report/
 /examples/chat/frontend/test-results/
 /examples/chat/static/chat/bundles/
+!/examples/chat/frontend/src/lib/

@@ -1,0 +1,139 @@
+/* assistant-ui Generative UI registry styles for the components used in this example.
+ * https://r.assistant-ui.com/base/generative-ui-style.json
+ * MIT license, see ../LICENSE.assistant-ui.
+ */
+
+[data-aui="root"] {
+  --foreground: var(--color-foreground);
+  --border: var(--color-border);
+  --aui-panel: color-mix(in oklab, var(--foreground) 4%, transparent);
+}
+
+.dark [data-aui="root"] {
+  --aui-panel: color-mix(in oklab, var(--foreground) 6%, transparent);
+}
+
+[data-aui] {
+  box-sizing: border-box;
+}
+
+[data-aui="text"] {
+  line-height: 1.5;
+}
+
+[data-aui="text"][data-aui-weight="normal"] {
+  font-weight: 400;
+}
+
+[data-aui="text"][data-aui-weight="medium"] {
+  font-weight: 500;
+}
+
+[data-aui="text"][data-aui-weight="semibold"] {
+  font-weight: 600;
+}
+
+[data-aui="text"][data-aui-weight="bold"] {
+  font-weight: 700;
+}
+
+[data-aui="text"][data-aui-color="emphasis"] {
+  color: var(--foreground);
+}
+
+[data-aui="text"][data-aui-color="secondary"] {
+  color: color-mix(in oklab, currentColor 62%, transparent);
+}
+
+[data-aui="text"][data-aui-color="alpha-70"] {
+  color: color-mix(in oklab, var(--foreground) 70%, transparent);
+}
+
+[data-aui="text"][data-aui-color="white"] {
+  color: white;
+}
+
+[data-aui="text"][data-aui-color="white-70"] {
+  color: color-mix(in oklab, white 70%, transparent);
+}
+
+[data-aui="text"][data-aui-color="white-50"] {
+  color: color-mix(in oklab, white 50%, transparent);
+}
+
+[data-aui="fact"] {
+  margin: 0;
+}
+
+[data-aui="fact-label"] {
+  margin: 0;
+  font-size: 0.75rem;
+  color: color-mix(in oklab, currentColor 62%, transparent);
+}
+
+[data-aui="fact-value"] {
+  margin: 0;
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+}
+
+[data-aui="root"] {
+  display: flex;
+  flex-direction: column;
+  gap: 0.875rem;
+  margin-block: 0.875rem;
+}
+
+[data-aui="root"]:empty {
+  display: none;
+}
+
+[data-aui="card"] {
+  display: flex;
+  flex-direction: column;
+  gap: 0.875rem;
+  padding: var(--aui-card-padding, 1rem 1.125rem);
+  border-radius: var(--radius);
+  background-color: var(--aui-panel, color-mix(in oklab, var(--foreground) 4%, transparent));
+}
+
+[data-aui="card"] [data-aui="card"] {
+  --aui-card-padding: 0;
+  border-radius: 0;
+  background-color: transparent;
+}
+
+[data-aui="card-title"] {
+  margin: 0;
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+
+[data-aui="table"] {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+[data-aui="table-col"] {
+  text-align: left;
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: color-mix(in oklab, currentColor 62%, transparent);
+  padding: 0.5rem 0.75rem;
+  border-bottom: 1px solid color-mix(in oklab, var(--border) 60%, transparent);
+}
+
+[data-aui="table"] td {
+  font-size: 0.875rem;
+  padding: 0.5rem 0.75rem;
+  text-align: left;
+  font-variant-numeric: tabular-nums;
+}
+
+[data-aui="table-col"][data-aui-align="end"], [data-aui="table"] td[data-aui-align="end"] {
+  text-align: end;
+}
+
+[data-aui="table"] tbody tr:not(:last-child) td {
+  border-bottom: 1px solid color-mix(in oklab, var(--border) 60%, transparent);
+}

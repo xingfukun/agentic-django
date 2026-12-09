@@ -1,22 +1,48 @@
-{% load static %}
+{% load example_assets %}
 <!doctype html>
 <html lang="en">
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Django Agent Runtime</title>
-    <link rel="stylesheet" href="{% static 'chat/example.css' %}">
+    {% if mode == 'htmx' %}
+      <link rel="stylesheet" href="{% example_asset 'chat/example.css' %}">
+    {% else %}
+      <link rel="stylesheet" href="{% example_asset 'chat/bundles/thread.css' %}">
+      <link rel="stylesheet" href="{% example_asset 'chat/bundles/react.css' %}">
+    {% endif %}
   </head>
   <body>
-    <main class="layout">
-      <header>
-        <h1>Django Agent Runtime</h1>
-        <nav aria-label="Clients">
-          <a href="?thread={{ thread }}" {% if mode == 'assistant' %}aria-current="page"{% endif %}>assistant-ui</a>
-          <a href="?mode=htmx&amp;thread={{ thread }}" {% if mode == 'htmx' %}aria-current="page"{% endif %}>HTMX</a>
+    <main class="{% if mode == 'htmx' %}layout{% else %}flex h-dvh flex-col{% endif %}">
+      <header class="{% if mode != 'htmx' %}flex shrink-0 flex-wrap items-center justify-between gap-3 border-b px-4 py-3 sm:px-6{% endif %}">
+        <h1 class="text-sm font-semibold">Django Agent Runtime</h1>
+        <nav aria-label="Clients" class="flex gap-4 text-sm text-muted-foreground">
+          <a class="hover:underline aria-[current=page]:font-medium aria-[current=page]:text-foreground" href="?thread={{ thread }}{% if scenario %}&amp;scenario={{ scenario }}{% endif %}" {% if mode == 'assistant' %}aria-current="page"{% endif %}>assistant-ui</a>
+          <a class="hover:underline aria-[current=page]:font-medium aria-[current=page]:text-foreground" href="?mode=htmx&amp;thread={{ thread }}{% if scenario %}&amp;scenario={{ scenario }}{% endif %}" {% if mode == 'htmx' %}aria-current="page"{% endif %}>HTMX</a>
         </nav>
       </header>
-      <p class="hint">Try <code>upper hello</code> to request tool approval or <code>slow hello</code> to try cancellation.</p>
+      {% if scenarios %}
+        <details class="mx-auto w-full max-w-[44rem] shrink-0 px-4 pt-2 text-sm">
+          <summary class="cursor-pointer font-medium">Try a scenario</summary>
+          <nav aria-label="Scenarios" class="grid grid-cols-2 gap-1 py-2 sm:grid-cols-3">
+            {% for slug, example in scenarios %}
+              <a class="rounded-md px-2 py-1 text-muted-foreground hover:bg-muted hover:text-foreground" href="?scenario={{ slug }}{% if mode == 'htmx' %}&amp;mode=htmx{% endif %}">{{ example.0 }}</a>
+            {% endfor %}
+          </nav>
+        </details>
+      {% endif %}
+      <p class="hint mx-auto w-full max-w-[44rem] shrink-0 px-4 py-2 text-xs text-muted-foreground">
+        {% if selected %}
+          {{ selected.2 }}
+          {% if scenario == 'timeout' %}The deadline is {{ timeout }} seconds per execution segment.{% endif %}
+          {% if scenario == 'sessions' or scenario == 'memory' %}
+            <a class="underline" href="?thread={{ scenario }}-other&amp;scenario={{ scenario }}{% if mode == 'htmx' %}&amp;mode=htmx{% endif %}">Open the other session</a>
+          {% endif %}
+        {% else %}
+          Try <code>upper hello</code> for tool approval or <code>slow hello</code> for cancellation.
+        {% endif %}
+        <a class="underline" href="{% url 'example-runs' thread %}">Inspect runs</a>
+      </p>
       {% if mode == 'htmx' %}
         <section aria-label="Conversation" class="transcript">
           {% for previous in older %}
@@ -29,14 +55,16 @@
         <form method="post" hx-post="{% url 'example-turn' %}" hx-target="#current-turn" class="composer">
           {% csrf_token %}
           <input type="hidden" name="session_key" value="{{ thread }}">
+          {% if agent_key %}<input type="hidden" name="agent_key" value="{{ agent_key }}">{% endif %}
           <label for="htmx-message">Message</label>
-          <textarea id="htmx-message" name="input" rows="2" required></textarea>
+          <textarea id="htmx-message" name="input" rows="2" required>{% if not recent %}{{ selected.1|default:'' }}{% endif %}</textarea>
           <button type="submit">Send</button>
         </form>
-        <script defer src="{% static 'chat/bundles/htmx.js' %}"></script>
+        <script defer src="{% example_asset 'chat/bundles/htmx.js' %}"></script>
       {% else %}
-        <div id="chat" data-thread="{{ thread }}" data-csrf="{{ csrf_token }}"></div>
-        <script defer src="{% static 'chat/bundles/react.js' %}"></script>
+        <div id="chat" class="flex min-h-0 flex-1 flex-col" data-thread="{{ thread }}" data-csrf="{{ csrf_token }}"
+          data-agent="{{ agent_key }}" data-prompt="{{ selected.1|default:'' }}" data-scenario="{{ scenario }}"></div>
+        <script defer src="{% example_asset 'chat/bundles/react.js' %}"></script>
       {% endif %}
     </main>
   </body>

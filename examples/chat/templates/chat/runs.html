@@ -1,0 +1,52 @@
+{% load example_assets %}
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Run inspector</title>
+    <link rel="stylesheet" href="{% example_asset 'chat/bundles/thread.css' %}">
+    <script defer src="{% example_asset 'chat/bundles/inspect.js' %}"></script>
+  </head>
+  <body>
+    <main class="mx-auto max-w-4xl space-y-6 px-4 py-8">
+      <header class="space-y-2">
+        <a class="text-sm underline" href="{% url 'example-chat' %}?thread={{ thread }}">Back to Thread</a>
+        <h1 class="text-2xl font-semibold">Run inspector</h1>
+        <p class="text-sm text-muted-foreground">Session <code>{{ thread }}</code></p>
+      </header>
+      <section aria-label="Session runs" class="space-y-2">
+        <h2 class="font-semibold">Recent runs</h2>
+        <a class="text-sm underline" href="{% url 'example-runs' thread %}">Refresh runs</a>
+        <ul class="divide-y rounded-lg border">
+          {% for run in runs %}
+            <li class="break-words p-3 text-sm">
+              <a class="underline" href="?run={{ run.id }}"{% if run.id == current.id %} aria-current="true"{% endif %}>{{ run.input_payload|truncatechars:90 }}</a>
+              <span class="ml-2 text-muted-foreground">{{ run.status }}</span>
+            </li>
+          {% empty %}
+            <li class="p-3 text-sm text-muted-foreground">Send a message in this session to create a Run.</li>
+          {% endfor %}
+        </ul>
+      </section>
+      {% if current %}
+        <section id="run-inspector" class="space-y-3" data-detail="{% url 'agents:run-detail' current.id %}" data-stream="{% url 'agents:run-stream' current.id %}">
+          <h2 class="font-semibold">Run details</h2>
+          <p class="break-all text-sm"><code>{{ current.id }}</code></p>
+          <dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
+            <dt>Status</dt><dd><output id="inspect-status" aria-label="Inspected status">{{ current.status }}</output></dd>
+            <dt>Usage</dt><dd id="inspect-usage">Unavailable</dd>
+            <dt>Error</dt><dd id="inspect-error">Loading</dd>
+          </dl>
+          <h3 class="font-semibold">Native SSE timeline</h3>
+          <div class="flex flex-wrap items-center gap-3 text-sm">
+            <button class="rounded-md border px-3 py-1 disabled:opacity-50" id="inspect-disconnect" type="button">Disconnect inspector</button>
+            <button class="rounded-md border px-3 py-1 disabled:opacity-50" id="inspect-connect" type="button" disabled>Reconnect inspector</button>
+            <output id="inspect-connection" aria-label="Inspector connection">Connecting</output>
+          </div>
+          <ol id="inspect-events" aria-label="Run events" class="space-y-1 rounded-lg border p-3 text-sm"></ol>
+        </section>
+      {% endif %}
+    </main>
+  </body>
+</html>
