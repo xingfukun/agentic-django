@@ -226,6 +226,11 @@ class _UIMessage:
                 yield from self._status({"status": status})
             if status == "cancelled":
                 yield _part({"type": "abort", "reason": "Run cancelled"})
+            if status == "failed":
+                yield _part({
+                    "type": "error",
+                    "errorText": "An error occurred while processing your request. Please try again later.",
+                })
             reason = {"cancelled": "interrupted", "failed": "error"}.get(
                 str(status), "stop"
             )
