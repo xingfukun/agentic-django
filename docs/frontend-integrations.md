@@ -41,8 +41,8 @@ replays its available history, then follows live events. For cursor-based
 reconnects, use Native SSE.
 
 - Text uses protocol text parts. A durable SDK message rebuilds text if
-  the transient token buffer has expired. The final Run output provides another
-  source of text for completed Runs whose semantic events are unavailable.
+  the transient token buffer has expired; reply ordinals separate reused SDK IDs.
+  Final output restores completed Runs whose semantic events are unavailable.
   Structured final output is available as `data-final-output`.
 - When a function tool ends a Run through the SDK's `stop_on_first_tool`
   behavior, the tool result stays in its tool part. The final value is also

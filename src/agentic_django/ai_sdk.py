@@ -42,6 +42,7 @@ class _UIMessage:
         self.history: list[JsonObject] = []
         self.text: dict[str, str] = {}
         self.open_text: set[str] = set()
+        self.text_turn = 0
         self.tools: set[str] = set()
         self.denied: set[str] = set()
         self.approvals: dict[str, list[tuple[int, str]]] = {}
@@ -261,16 +262,13 @@ class _UIMessage:
             deltas = payload.get("deltas")
             if isinstance(deltas, list):
                 for delta in deltas:
-                    if isinstance(delta, dict):
-                        text = delta.get("delta")
-                        item_id = delta.get("item_id")
-                        index = delta.get("content_index")
-                        if (
-                            isinstance(text, str)
-                            and isinstance(item_id, str)
-                            and type(index) is int
-                        ):
-                            yield from self._delta(f"{item_id}:{index}", text)
+                    if (
+                        isinstance(delta, dict)
+                        and isinstance(text := delta.get("delta"), str)
+                        and isinstance(item_id := delta.get("item_id"), str)
+                        and type(index := delta.get("content_index")) is int
+                    ):
+                        yield from self._delta(f"{self.text_turn}:{item_id}:{index}", text)
         else:
             item = payload.get("item")
             if isinstance(item, dict) and isinstance(raw := item.get("raw_item"), dict):
@@ -305,8 +303,9 @@ class _UIMessage:
                         if isinstance(text, str):
                             self.has_final_text = True
                             yield from self._finish_text(
-                                f"{raw.get('id') or sequence}:{index}", text
+                                f"{self.text_turn}:{raw.get('id') or sequence}:{index}", text
                             )
+            self.text_turn += 1
 
 
 def ui_stream_response(
