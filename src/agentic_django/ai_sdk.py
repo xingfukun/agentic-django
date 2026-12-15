@@ -229,7 +229,10 @@ class _UIMessage:
             if status == "failed":
                 yield _part({
                     "type": "error",
-                    "errorText": "An error occurred while processing your request. Please try again later.",
+                    "errorText": (
+                        "An error occurred while processing your request. "
+                        "Please try again later."
+                    ),
                 })
             reason = {"cancelled": "interrupted", "failed": "error"}.get(
                 str(status), "stop"
@@ -273,7 +276,9 @@ class _UIMessage:
                         and isinstance(item_id := delta.get("item_id"), str)
                         and type(index := delta.get("content_index")) is int
                     ):
-                        yield from self._delta(f"{self.text_turn}:{item_id}:{index}", text)
+                        yield from self._delta(
+                            f"{self.text_turn}:{item_id}:{index}", text
+                        )
         else:
             item = payload.get("item")
             if isinstance(item, dict) and isinstance(raw := item.get("raw_item"), dict):
@@ -308,7 +313,9 @@ class _UIMessage:
                         if isinstance(text, str):
                             self.has_final_text = True
                             yield from self._finish_text(
-                                f"{self.text_turn}:{raw.get('id') or sequence}:{index}", text
+                                f"{self.text_turn}:"
+                                f"{raw.get('id') or sequence}:{index}",
+                                text,
                             )
             self.text_turn += 1
 
