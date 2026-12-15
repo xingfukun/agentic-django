@@ -1,6 +1,6 @@
 # API reference
 
-The package is installed as `django-agent-runtime`. Imports and the Django app
+The package is installed as `agentic-django`. Imports and the Django app
 label use `agentic_django`. The [frontend guide](frontend-integrations.md)
 documents the HTTP paths and wire formats.
 

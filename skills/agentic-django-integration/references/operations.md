@@ -43,7 +43,7 @@ settings, session release, and the offline recovery command.
 ## RQ setup
 
 Install the extra in the host project with
-`pdm add "/path/to/django-agent-runtime-checkout[rq]"`. Add
+`pdm add "/path/to/agentic-django[rq]"`. Add
 `django_rq` and `django_tasks_rq` to `INSTALLED_APPS`, configure `RQ_QUEUES`, and
 set the task backend to `django_tasks_rq.RQBackend`. Start the worker with:
 

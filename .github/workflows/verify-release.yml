@@ -46,6 +46,6 @@ jobs:
                   python scripts/verify_distributions.py dist
             - uses: actions/upload-artifact@v6
               with:
-                  name: django-agent-runtime-distributions
+                  name: agentic-django-distributions
                   path: dist/
                   if-no-files-found: error

@@ -1,6 +1,6 @@
 # Architecture
 
-Django Agent Runtime is a reusable Django 6 app that persists OpenAI Agents SDK
+Agentic Django is a reusable Django 6 app that persists OpenAI Agents SDK
 sessions and dispatches agent runs through Django tasks. Owner-scoped HTTP
 endpoints support JSON, HTMX fragments, native SSE and AI SDK UI Message Stream.
 

@@ -12,7 +12,7 @@ permissions:
 
 jobs:
     verify:
-        if: github.repository == 'xingfukun/django-agent-runtime'
+        if: github.repository == 'xingfukun/agentic-django'
         uses: ./.github/workflows/verify-release.yml
         secrets:
             EXAMPLE_RESPONSES_API_KEY: ${{ secrets.EXAMPLE_RESPONSES_API_KEY }}

@@ -1,6 +1,6 @@
-# Django Agent Runtime roadmap
+# Agentic Django roadmap
 
-Django Agent Runtime is an independently maintained derivative of Agentic Django.
+This fork of Agentic Django is maintained independently from upstream.
 It runs the OpenAI Agents SDK in Django and retains the existing
 `agentic_django` import path, Django app label, and migrations. It is maintained
 independently of OpenAI. The upstream MIT license and Git history are retained.

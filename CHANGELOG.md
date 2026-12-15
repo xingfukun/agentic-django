@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Start Django Agent Runtime from Agentic Django `0.5.1`, retaining the
+- Start this fork from Agentic Django `0.5.1`, retaining the
   `agentic_django` import path, app label and migration history.
 - Persist native SDK approval checkpoints, support batches and repeated
   approvals, and resume on the original Run ID and Session.

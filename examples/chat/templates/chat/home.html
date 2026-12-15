@@ -4,7 +4,7 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Django Agent Runtime</title>
+    <title>Agentic Django</title>
     {% if mode == 'htmx' %}
       <link rel="stylesheet" href="{% example_asset 'chat/example.css' %}">
     {% else %}
@@ -15,7 +15,7 @@
   <body>
     <main class="{% if mode == 'htmx' %}layout{% else %}flex h-dvh flex-col{% endif %}">
       <header class="{% if mode != 'htmx' %}flex shrink-0 flex-wrap items-center justify-between gap-3 border-b px-4 py-3 sm:px-6{% endif %}">
-        <h1 class="text-sm font-semibold">Django Agent Runtime</h1>
+        <h1 class="text-sm font-semibold">Agentic Django</h1>
         <nav aria-label="Clients" class="flex gap-4 text-sm text-muted-foreground">
           <a class="hover:underline aria-[current=page]:font-medium aria-[current=page]:text-foreground" href="?thread={{ thread }}{% if scenario %}&amp;scenario={{ scenario }}{% endif %}" {% if mode == 'assistant' %}aria-current="page"{% endif %}>assistant-ui</a>
           <a class="hover:underline aria-[current=page]:font-medium aria-[current=page]:text-foreground" href="?mode=htmx&amp;thread={{ thread }}{% if scenario %}&amp;scenario={{ scenario }}{% endif %}" {% if mode == 'htmx' %}aria-current="page"{% endif %}>HTMX</a>

@@ -1,5 +1,5 @@
 [project]
-name = "django-agent-runtime"
+name = "agentic-django"
 dynamic = ["version"]
 description = "An independently maintained Django runtime for the OpenAI Agents SDK"
 authors = [

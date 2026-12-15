@@ -1,11 +1,11 @@
-# Django Agent Runtime
+# Agentic Django
 
-Django Agent Runtime integrates the OpenAI Agents SDK with Django 6 sessions,
-runs and background tasks. It is an independently maintained derivative of
-[Agentic Django](https://github.com/btfranklin/agentic-django) by B.T. Franklin
-and contributors. The distribution is `django-agent-runtime`. The Django
-app label and import path remain `agentic_django`. Maintenance is independent
-of OpenAI. See the [roadmap](ROADMAP.md) for planned integration work.
+Agentic Django integrates the OpenAI Agents SDK with Django 6 sessions, runs,
+and background tasks. This independently maintained fork of
+[Agentic Django](https://github.com/btfranklin/agentic-django) retains the MIT
+license and credits B.T. Franklin and contributors. Its distribution is
+`agentic-django`, and its Python import path and Django app label are
+`agentic_django`. See the [roadmap](ROADMAP.md) for planned integration work.
 
 ## Requirements
 
@@ -19,9 +19,15 @@ middleware configured. Replace `my_project` below with your project package name
 
 ### 1. Install the package
 
+Install this fork from your local checkout:
+
 ```bash
-pdm add /path/to/django-agent-runtime-checkout
+pdm add /path/to/agentic-django
 ```
+
+Use a pinned Git revision to install this fork from
+[xingfukun/agentic-django](https://github.com/xingfukun/agentic-django).
+PyPI distributes the upstream project under the same name.
 
 For the default OpenAI provider, set `OPENAI_API_KEY` in the environment used by
 your Django process. The package does not load `.env` files itself.
@@ -284,7 +290,7 @@ already including it via the HTMX setup above, add it to your base template:
 
 After the quickstart works, configure run limits and a background backend in
 `settings.py` as needed. Install the RQ extra with
-`pdm add "/path/to/django-agent-runtime-checkout[rq]"`.
+`pdm add "/path/to/agentic-django[rq]"`.
 The RQ backend also needs Redis and a running RQ worker. Add both `django_rq` and
 `django_tasks_rq` to `INSTALLED_APPS`.
 
@@ -355,9 +361,9 @@ cancellation, and execution deadlines.
 
 ## Optional dependencies
 
-- RQ-backed tasks in a host project: `pdm add "/path/to/django-agent-runtime-checkout[rq]"`
+- RQ-backed tasks in a host project: `pdm add "/path/to/agentic-django[rq]"`
 - RQ validation in this repository: `pdm install -G dev -G rq`
-- Postgres driver in a host project: `pdm add "/path/to/django-agent-runtime-checkout[postgres]"`
+- Postgres driver in a host project: `pdm add "/path/to/agentic-django[postgres]"`
 
 ## Event streaming (optional)
 

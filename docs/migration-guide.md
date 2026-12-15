@@ -1,10 +1,11 @@
 # Migration guide
 
-Django Agent Runtime derives from Agentic Django `0.5.1`. The package
-distribution changes to `django-agent-runtime`. The Python import path,
-Django app label, database table names and migrations remain `agentic_django`.
-Replace the dependency in your host project and update the lockfile so one
-distribution supplies that import path.
+This fork derives from Agentic Django `0.5.1` and uses the original
+`agentic-django` distribution name. The Python import path, Django app label,
+database table names, and migration namespace use `agentic_django`. Pin
+the fork revision in your host project's Git dependency and update its
+lockfile. If you installed an earlier build under a different distribution
+name, remove that distribution before installing this build.
 
 ## Upgrade an existing database
 

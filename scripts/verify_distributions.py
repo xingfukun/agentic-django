@@ -39,7 +39,7 @@ with connection.cursor() as cursor:
     )
     assert {"run_state", "usage"} <= {column.name for column in columns}
 
-installed = distribution("django-agent-runtime")
+installed = distribution("agentic-django")
 assert any(path.name == "LICENSE" for path in installed.files or ())
 assert urls.urlpatterns
 print(f"Verified {installed.metadata['Name']} {installed.version}")
@@ -48,7 +48,7 @@ print(f"Verified {installed.metadata['Name']} {installed.version}")
 
 def verify(archive: Path) -> None:
     with tempfile.TemporaryDirectory(
-        prefix="django-agent-runtime-install-"
+        prefix="agentic-django-install-"
     ) as directory:
         root = Path(directory)
         environment = venv.EnvBuilder(with_pip=True)

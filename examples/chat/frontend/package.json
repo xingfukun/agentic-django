@@ -1,5 +1,5 @@
 {
-  "name": "django-agent-runtime-chat-example",
+  "name": "agentic-django-chat-example",
   "private": true,
   "type": "module",
   "scripts": {

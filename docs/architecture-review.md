@@ -20,9 +20,10 @@
   connections plus subprocess scenarios. Its RQ check loads the backend and
   replaces the queue with a test double. It exercises no Redis server.
 - GitHub access was verified as `xingfukun`, with read permission on upstream
-  and admin permission on the existing `xingfukun/agentic-django` Fork. The
-  new destination approved for this work is `xingfukun/django-agent-runtime`.
-  PyPI's project JSON endpoint returned HTTP 404 for `django-agent-runtime`.
+  and admin permission on the existing `xingfukun/agentic-django` fork.
+  The fork uses the existing distribution name and is installed from Git or
+  a checkout. The upstream project owns the
+  [PyPI distribution](https://pypi.org/project/agentic-django/).
 
 ## Findings and decisions
 

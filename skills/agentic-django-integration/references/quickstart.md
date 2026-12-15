@@ -8,7 +8,7 @@ middleware configured. Replace `my_project` below with your project package name
 ### 1. Install the package
 
 ```bash
-pdm add /path/to/django-agent-runtime-checkout
+pdm add /path/to/agentic-django
 ```
 
 For the default OpenAI provider, set `OPENAI_API_KEY` in the environment used by
